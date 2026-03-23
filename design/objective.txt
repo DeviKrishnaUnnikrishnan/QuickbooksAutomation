@@ -1,0 +1,39 @@
+Objective
+============
+
+The main objective of this project is to automate the data entry process into quickbooks from various documents like invoices, bills, credit notes, supplier credits, and expense reports, thereby reducing manual effort and minimizing errors.
+This automation aims to streamline financial operations, improve accuracy, and enhance overall efficiency in managing accounting tasks. 
+Given that quickbooks API needs user credentials for data entry, this application should securely handle authentication and authorization of user data gotten from user credentials to ensure data privacy and security.
+
+Key Goals:
+============
+
+1. The application should have an uploading area where one can upload the invoice data(spreadsheet) and invoices (single or bulk) of different formats(pdf,jpg,jpeg,png).
+2. The application should be able to automate data extraction from spreadsheet file using pandas.
+3. The application should be able to handle both single and batch file uploads of different formats(pdf,jpg,jpeg,png) and these files has to be stored temporarily.
+4. The application should have a user name and password field where they can enter there Quickbook credentials.
+3. The application should integrate with QuickBooks Online API to automate data entry.
+4. The application should ensure data accuracy and integrity throughout the process.
+5. The application should provide success/failure notifications to users after data submission to QuickBooks Online.
+6. The application should maintain security and confidentiality of financial data during processing and transmission.
+7. The application should optimize performance to handle large volumes of documents efficiently.
+8. The application should implement error handling and logging mechanisms to track issues during data extraction and submission.
+
+My Stack
+=========
+
+
+- Frontend: Html, CSS and JavaScript 
+- Backend: Python
+- Framework: Flask and FastAPI
+- Paradigm: Object Oriented Programming, RESTful API
+- Libraries:      
+      + pandas, to extract data from spredsheet files.
+-Database: SQLite, to store user data and informations required to call API's.
+-QuickBooks API: To automate data entry into QuickBooks Online.
+-Authentication: OAuth 2.0, to securely handle user authentication for QuickBooks Online API access.
+
+Note
+======
+User management can be considered as a future enhancement and is not included in the current scope of the project.
+As of now we will be using single user credentials for QuickBooks Online API access.

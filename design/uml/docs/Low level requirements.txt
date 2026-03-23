@@ -1,0 +1,1028 @@
+================================================================================
+                    QUICKBOOKS AUTOMATION PROJECT
+                    LOW LEVEL REQUIREMENTS DOCUMENT
+================================================================================
+
+Document Version: 1.0
+Created Date: January 14, 2026
+Project Name: QBAutomation
+
+================================================================================
+1. DOCUMENT PURPOSE
+================================================================================
+
+This document provides detailed technical specifications and implementation
+requirements derived from the High Level Requirements (HLR), Functional 
+Requirements (FR), and Non-Functional Requirements (NFR). It serves as a 
+technical guide for developers implementing the QuickBooks Automation system.
+
+================================================================================
+2. MODULE-WISE LOW LEVEL REQUIREMENTS
+================================================================================
+
+==============================================================================
+2.1 DOCUMENT UPLOAD MODULE
+==============================================================================
+
+2.1.1 File Upload Component
+---------------------------
+LLR-001: FILE VALIDATION
+         Implements: FR-006, FR-007
+         
+         The FileHandlerService.validate_file_type() method SHALL:
+         a) Accept file object as input parameter
+         b) Validate file extension against allowed list: 
+            ['.pdf', '.jpg', '.jpeg', '.png', '.xlsx', '.xls', '.csv']
+         c) Validate MIME type matches extension:
+            - application/pdf for .pdf
+            - image/jpeg for .jpg, .jpeg
+            - image/png for .png
+            - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet 
+              for .xlsx
+            - application/vnd.ms-excel for .xls
+            - text/csv for .csv
+         d) Return boolean indicating validation result
+         e) Raise InvalidFileTypeError for invalid files
+
+LLR-002: FILE SIZE VALIDATION
+         Implements: FR-007, NFR-001
+         
+         The FileHandlerService SHALL:
+         a) Enforce maximum file size of 10MB (10,485,760 bytes)
+         b) Validate file size before processing
+         c) Return FileSizeExceededError for oversized files
+         d) Log file size validation failures
+
+LLR-003: SINGLE FILE UPLOAD
+         Implements: FR-002, HLR-001
+         
+         The POST /api/v1/upload/single endpoint SHALL:
+         a) Accept multipart/form-data with field name 'file'
+         b) Generate unique filename using UUID: {uuid}_{original_filename}
+         c) Store file in temporary directory: ./temp/uploads/
+         d) Create Document record in memory with attributes:
+            - id: Auto-generated UUID
+            - filename: Original filename
+            - stored_filename: UUID-prefixed filename
+            - file_type: Extracted from extension
+            - file_path: Full path to stored file
+            - file_size: Size in bytes
+            - status: 'uploaded'
+            - uploaded_at: Current timestamp (ISO 8601)
+         e) Return HTTP 201 with Document JSON on success
+         f) Return HTTP 400 with error details on validation failure
+         g) Complete within 5 seconds for 10MB file (NFR-001)
+
+LLR-004: BATCH FILE UPLOAD
+         Implements: FR-003, HLR-002
+         
+         The POST /api/v1/upload/batch endpoint SHALL:
+         a) Accept multipart/form-data with field name 'files' (array)
+         b) Limit maximum batch size to 50 files
+         c) Process files sequentially with individual validation
+         d) Continue processing remaining files if one fails
+         e) Return HTTP 201 with array of Document objects
+         f) Include 'failed' array with error details for failed uploads
+         g) Complete within 30 seconds for 50 files (NFR-002)
+         
+         Response format:
+         {
+           "success": true,
+           "data": {
+             "successful": [Document, ...],
+             "failed": [{"filename": "...", "error": "..."}]
+           },
+           "meta": {...}
+         }
+
+LLR-005: TEMPORARY FILE STORAGE
+         Implements: FR-004, HLR-003
+         
+         The FileHandlerService SHALL:
+         a) Create temp directory if not exists: ./temp/uploads/
+         b) Store files with UUID prefix to prevent naming conflicts
+         c) Implement cleanup mechanism to delete files after 24 hours
+         d) Set file permissions to 0o600 (owner read/write only)
+         e) Log all file storage operations
+
+LLR-006: UPLOAD PROGRESS TRACKING
+         Implements: FR-005
+         
+         The frontend upload component SHALL:
+         a) Use XMLHttpRequest.upload.onprogress event
+         b) Calculate percentage: (loaded / total) * 100
+         c) Update progress bar UI element every 100ms
+         d) Display file name and current percentage
+         e) Show completion status on 100%
+
+==============================================================================
+2.2 DATA EXTRACTION MODULE
+==============================================================================
+
+2.2.1 Spreadsheet Extraction Component
+--------------------------------------
+LLR-007: PANDAS DATA EXTRACTION
+         Implements: FR-008, HLR-004
+         
+         The DataExtractorService.extract_from_spreadsheet() method SHALL:
+         a) Accept Document object as input
+         b) Use pandas.read_excel() for .xlsx/.xls files
+         c) Use pandas.read_csv() for .csv files
+         d) Handle encoding: UTF-8 with fallback to latin-1
+         e) Skip empty rows and columns
+         f) Return List[Invoice] objects
+         g) Complete within 3 seconds per document (NFR-003)
+         
+         Implementation:
+         ```python
+         def extract_from_spreadsheet(self, document: Document) -> List[Invoice]:
+             if document.file_type in ['xlsx', 'xls']:
+                 df = pd.read_excel(document.file_path, engine='openpyxl')
+             elif document.file_type == 'csv':
+                 df = pd.read_csv(document.file_path, encoding='utf-8')
+             # Process dataframe to Invoice objects
+         ```
+
+LLR-008: COLUMN MAPPING
+         Implements: FR-009
+         
+         The DataExtractorService SHALL support following column mappings:
+         
+         Invoice Fields Mapping:
+         ┌─────────────────────┬─────────────────────────────────────────────┐
+         │ Invoice Attribute   │ Acceptable Column Names (case-insensitive) │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ invoice_number      │ invoice_number, invoice_no, inv_no,        │
+         │                     │ invoice#, invoice_id                       │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ customer_name       │ customer_name, customer, client_name,      │
+         │                     │ client, vendor_name, vendor                │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ invoice_date        │ invoice_date, date, inv_date, bill_date    │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ due_date            │ due_date, payment_due, due                 │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ total_amount        │ total_amount, total, amount, grand_total   │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ tax_amount          │ tax_amount, tax, vat, gst                  │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ currency            │ currency, currency_code, curr              │
+         └─────────────────────┴─────────────────────────────────────────────┘
+         
+         Line Item Fields Mapping:
+         ┌─────────────────────┬─────────────────────────────────────────────┐
+         │ LineItem Attribute  │ Acceptable Column Names (case-insensitive) │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ description         │ description, item_description, item_name,  │
+         │                     │ product_name, item, product                │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ quantity            │ quantity, qty, units                       │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ unit_price          │ unit_price, price, rate, unit_cost         │
+         ├─────────────────────┼─────────────────────────────────────────────┤
+         │ amount              │ amount, line_total, total, subtotal        │
+         └─────────────────────┴─────────────────────────────────────────────┘
+
+LLR-009: DATA VALIDATION
+         Implements: FR-010, HLR-005
+         
+         The ValidatorService.validate_invoice() method SHALL:
+         a) Validate required fields are not null/empty:
+            - invoice_number (required)
+            - customer_name (required)
+            - invoice_date (required)
+            - total_amount (required)
+         b) Validate data types:
+            - invoice_date: Valid date format (YYYY-MM-DD or MM/DD/YYYY)
+            - due_date: Valid date format, must be >= invoice_date
+            - total_amount: Numeric, positive value
+            - tax_amount: Numeric, non-negative value
+         c) Validate line items if present:
+            - quantity: Numeric, positive value
+            - unit_price: Numeric, positive value
+            - amount: Numeric, equals quantity * unit_price (±0.01 tolerance)
+         d) Return ValidationResult object with:
+            - is_valid: Boolean
+            - errors: List[ValidationError]
+         e) Achieve >95% accuracy (NFR-023)
+
+LLR-010: DATA PREVIEW
+         Implements: FR-011, HLR-006
+         
+         The GET /api/v1/extract/preview/{document_id} endpoint SHALL:
+         a) Accept document_id as path parameter
+         b) Extract data from document without saving
+         c) Return Invoice object with all mapped fields
+         d) Include confidence scores for each field (0.0-1.0)
+         e) Highlight unmapped columns for user review
+         f) Return HTTP 200 with preview data
+         g) Return HTTP 404 if document not found
+
+LLR-011: DATA EDITING
+         Implements: FR-012
+         
+         The PUT /api/v1/extract/{document_id} endpoint SHALL:
+         a) Accept document_id as path parameter
+         b) Accept Invoice JSON in request body
+         c) Validate all modified fields
+         d) Update extracted data in memory
+         e) Return HTTP 200 with updated Invoice
+         f) Return HTTP 400 for validation errors
+         g) Return HTTP 404 if document not found
+
+LLR-012: BATCH EXTRACTION
+         Implements: FR-013
+         
+         The POST /api/v1/extract/batch endpoint SHALL:
+         a) Accept array of document_ids in request body
+         b) Process documents in parallel (max 5 concurrent)
+         c) Return array of ExtractionResult objects
+         d) Continue processing if individual extraction fails
+         e) Include error details for failed extractions
+
+==============================================================================
+2.3 AUTHENTICATION MODULE
+==============================================================================
+
+2.3.1 OAuth 2.0 Implementation
+------------------------------
+LLR-013: OAUTH AUTHORIZATION URL
+         Implements: FR-015, HLR-007
+         
+         The GET /api/v1/quickbooks/auth/url endpoint SHALL:
+         a) Generate state parameter using secrets.token_urlsafe(32)
+         b) Store state in session for CSRF validation
+         c) Construct authorization URL with parameters:
+            - client_id: From environment variable QB_CLIENT_ID
+            - redirect_uri: From environment variable QB_REDIRECT_URI
+            - response_type: 'code'
+            - scope: 'com.intuit.quickbooks.accounting'
+            - state: Generated state parameter
+         d) Return HTTP 200 with authorization URL
+         
+         URL format:
+         https://appcenter.intuit.com/connect/oauth2?
+           client_id={client_id}&
+           redirect_uri={redirect_uri}&
+           response_type=code&
+           scope=com.intuit.quickbooks.accounting&
+           state={state}
+
+LLR-014: OAUTH CALLBACK HANDLER
+         Implements: FR-018
+         
+         The GET /api/v1/quickbooks/auth/callback endpoint SHALL:
+         a) Accept query parameters: code, state, realmId
+         b) Validate state matches stored session state
+         c) Exchange authorization code for tokens:
+            - POST to https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer
+            - Include Authorization header: Basic base64(client_id:client_secret)
+            - Include body: grant_type=authorization_code&code={code}&redirect_uri={redirect_uri}
+         d) Parse response for:
+            - access_token
+            - refresh_token
+            - token_type
+            - expires_in
+         e) Calculate expires_at: current_time + expires_in
+         f) Store tokens securely (encrypted)
+         g) Return HTTP 200 with success message
+         h) Return HTTP 400 for invalid state
+         i) Return HTTP 401 for token exchange failure
+
+LLR-015: TOKEN STORAGE
+         Implements: FR-016
+         
+         The AuthService SHALL:
+         a) Encrypt access_token and refresh_token using Fernet encryption
+         b) Generate encryption key from environment variable ENCRYPTION_KEY
+         c) Store encrypted tokens in SQLite auth_tokens table
+         d) Store realm_id in plain text
+         e) Store token metadata: expires_at, created_at, updated_at
+         
+         Encryption implementation:
+         ```python
+         from cryptography.fernet import Fernet
+         
+         def encrypt_token(self, token: str) -> str:
+             key = os.environ.get('ENCRYPTION_KEY')
+             f = Fernet(key.encode())
+             return f.encrypt(token.encode()).decode()
+         
+         def decrypt_token(self, encrypted_token: str) -> str:
+             key = os.environ.get('ENCRYPTION_KEY')
+             f = Fernet(key.encode())
+             return f.decrypt(encrypted_token.encode()).decode()
+         ```
+
+LLR-016: TOKEN REFRESH
+         Implements: FR-017
+         
+         The AuthService.refresh_access_token() method SHALL:
+         a) Check if current token expires within 5 minutes
+         b) If expiring, POST to token endpoint:
+            - URL: https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer
+            - Authorization: Basic base64(client_id:client_secret)
+            - Body: grant_type=refresh_token&refresh_token={refresh_token}
+         c) Update stored tokens with new values
+         d) Update expires_at timestamp
+         e) Log token refresh operations
+         f) Automatically trigger refresh before API calls
+
+LLR-017: CONNECTION STATUS
+         Implements: FR-019
+         
+         The GET /api/v1/quickbooks/connection/status endpoint SHALL:
+         a) Check if valid tokens exist in database
+         b) Check if access_token is not expired
+         c) Optionally validate by calling QuickBooks Company Info API
+         d) Return ConnectionStatus object:
+            {
+              "connected": true/false,
+              "realm_id": "...",
+              "company_name": "...",
+              "token_expires_at": "...",
+              "last_validated": "..."
+            }
+         e) Return HTTP 200 with status
+
+==============================================================================
+2.4 QUICKBOOKS INTEGRATION MODULE
+==============================================================================
+
+2.4.1 Invoice Creation
+----------------------
+LLR-018: CREATE INVOICE
+         Implements: FR-021, HLR-008
+         
+         The POST /api/v1/quickbooks/invoice endpoint SHALL:
+         a) Accept Invoice JSON in request body
+         b) Validate invoice data using ValidatorService
+         c) Transform Invoice to QuickBooks format:
+            ```json
+            {
+              "Line": [
+                {
+                  "DetailType": "SalesItemLineDetail",
+                  "Amount": {amount},
+                  "SalesItemLineDetail": {
+                    "ItemRef": {"value": "{item_id}"},
+                    "Qty": {quantity},
+                    "UnitPrice": {unit_price}
+                  },
+                  "Description": "{description}"
+                }
+              ],
+              "CustomerRef": {"value": "{customer_id}"},
+              "DocNumber": "{invoice_number}",
+              "TxnDate": "{invoice_date}",
+              "DueDate": "{due_date}",
+              "TotalAmt": {total_amount}
+            }
+            ```
+         d) POST to QuickBooks API:
+            - URL: https://quickbooks.api.intuit.com/v3/company/{realmId}/invoice
+            - Authorization: Bearer {access_token}
+            - Content-Type: application/json
+         e) Complete within 5 seconds (NFR-005)
+         f) Return HTTP 201 with QuickBooks response on success
+         g) Return HTTP 400 for validation errors
+         h) Return HTTP 401 for authentication errors
+         i) Return HTTP 422 for QuickBooks API errors
+
+LLR-019: CREATE BILL
+         Implements: FR-022
+         
+         The POST /api/v1/quickbooks/bill endpoint SHALL:
+         a) Accept Bill JSON in request body
+         b) Transform to QuickBooks Bill format:
+            ```json
+            {
+              "Line": [
+                {
+                  "DetailType": "AccountBasedExpenseLineDetail",
+                  "Amount": {amount},
+                  "AccountBasedExpenseLineDetail": {
+                    "AccountRef": {"value": "{account_id}"}
+                  },
+                  "Description": "{description}"
+                }
+              ],
+              "VendorRef": {"value": "{vendor_id}"},
+              "DocNumber": "{bill_number}",
+              "TxnDate": "{bill_date}",
+              "DueDate": "{due_date}"
+            }
+            ```
+         c) POST to QuickBooks API:
+            - URL: https://quickbooks.api.intuit.com/v3/company/{realmId}/bill
+         d) Return appropriate HTTP status codes
+
+LLR-020: CREATE CREDIT NOTE
+         Implements: FR-023
+         
+         The POST /api/v1/quickbooks/credit-note endpoint SHALL:
+         a) Accept CreditNote JSON in request body
+         b) Transform to QuickBooks CreditMemo format
+         c) POST to QuickBooks API:
+            - URL: https://quickbooks.api.intuit.com/v3/company/{realmId}/creditmemo
+         d) Return appropriate HTTP status codes
+
+LLR-021: BATCH INVOICE SUBMISSION
+         Implements: FR-024, HLR-009
+         
+         The POST /api/v1/quickbooks/invoice/batch endpoint SHALL:
+         a) Accept array of Invoice objects (max 100)
+         b) Validate all invoices before submission
+         c) Use QuickBooks Batch API:
+            - URL: https://quickbooks.api.intuit.com/v3/company/{realmId}/batch
+            - Include up to 30 operations per batch request
+         d) Process in parallel with rate limiting (max 10 req/sec)
+         e) Complete within 60 seconds for 100 invoices (NFR-006)
+         f) Return array of results with success/failure for each
+         g) Continue processing if individual invoice fails
+
+LLR-022: DATA INTEGRITY
+         Implements: FR-025
+         
+         The QuickBooksService SHALL:
+         a) Validate all data before API submission
+         b) Use transactions for batch operations
+         c) Implement idempotency using unique request IDs
+         d) Verify response data matches submitted data
+         e) Log all API requests and responses
+
+==============================================================================
+2.5 NOTIFICATION MODULE
+==============================================================================
+
+LLR-023: SUCCESS NOTIFICATION
+         Implements: FR-026
+         
+         The NotificationService.notify_success() method SHALL:
+         a) Accept message and data parameters
+         b) Create Notification object:
+            {
+              "id": "{uuid}",
+              "type": "success",
+              "title": "Operation Successful",
+              "message": "{message}",
+              "data": {data},
+              "is_read": false,
+              "created_at": "{timestamp}"
+            }
+         c) Store notification in memory/database
+         d) Trigger frontend notification display
+         e) Include QuickBooks reference ID in data if applicable
+
+LLR-024: FAILURE NOTIFICATION
+         Implements: FR-027
+         
+         The NotificationService.notify_failure() method SHALL:
+         a) Accept message and errors parameters
+         b) Create Notification object with type 'error'
+         c) Include detailed error information:
+            - Error code
+            - Error message
+            - Field name (if validation error)
+            - Suggested resolution
+         d) Do NOT include sensitive data in error messages (NFR-015)
+
+LLR-025: NOTIFICATION HISTORY
+         Implements: FR-028
+         
+         The GET /api/v1/notifications endpoint SHALL:
+         a) Accept query parameters:
+            - page: Page number (default: 1)
+            - limit: Items per page (default: 20, max: 100)
+            - type: Filter by type (success, error, warning)
+            - is_read: Filter by read status (true/false)
+         b) Return paginated list of Notification objects
+         c) Order by created_at descending (newest first)
+         d) Include pagination metadata in response
+
+LLR-026: MARK NOTIFICATION READ
+         Implements: FR-029
+         
+         The PUT /api/v1/notifications/{id}/read endpoint SHALL:
+         a) Accept notification id as path parameter
+         b) Update is_read to true
+         c) Update read_at timestamp
+         d) Return HTTP 200 with updated Notification
+         e) Return HTTP 404 if notification not found
+
+==============================================================================
+2.6 LOGGING MODULE
+==============================================================================
+
+LLR-027: ERROR LOGGING
+         Implements: FR-030, FR-031
+         
+         The LoggerService SHALL:
+         a) Configure Python logging with format:
+            '[%(asctime)s] %(levelname)s [%(name)s:%(lineno)d] %(message)s'
+         b) Log to both console and file: ./logs/app.log
+         c) Implement log rotation: 10MB max file size, keep 5 backups
+         d) Log levels: DEBUG, INFO, WARNING, ERROR, CRITICAL
+         e) Include context information:
+            - Request ID
+            - User/Session ID
+            - Timestamp
+            - Module name
+            - Function name
+            - Line number
+
+LLR-028: API REQUEST LOGGING
+         Implements: FR-032
+         
+         The LoggerService SHALL log all API requests:
+         a) Store in api_logs table:
+            - id: Auto-increment
+            - endpoint: Request URL path
+            - method: HTTP method
+            - request_body: JSON request body (sanitized)
+            - response_code: HTTP status code
+            - response_body: JSON response body (truncated if >10KB)
+            - duration_ms: Request processing time
+            - created_at: Timestamp
+         b) Sanitize sensitive data before logging:
+            - Mask access_token: "eyJ***...***"
+            - Mask refresh_token: "AB11***...***"
+            - Mask passwords: "********"
+
+LLR-029: ERROR REPORTING
+         Implements: FR-033, HLR-014
+         
+         The LoggerService SHALL:
+         a) Capture full stack traces for exceptions
+         b) Group similar errors by error type/message
+         c) Track error frequency and patterns
+         d) Provide error summary endpoint: GET /api/v1/logs/errors/summary
+         e) Support error export in JSON/CSV format
+
+================================================================================
+3. DATABASE SCHEMA SPECIFICATIONS
+================================================================================
+
+LLR-030: AUTH_TOKENS TABLE
+         
+         CREATE TABLE auth_tokens (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             access_token TEXT NOT NULL,          -- Encrypted
+             refresh_token TEXT NOT NULL,         -- Encrypted
+             token_type VARCHAR(50) DEFAULT 'Bearer',
+             expires_at TIMESTAMP NOT NULL,
+             realm_id VARCHAR(100) NOT NULL,
+             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+         );
+         
+         Indexes:
+         - CREATE INDEX idx_auth_tokens_realm_id ON auth_tokens(realm_id);
+         - CREATE INDEX idx_auth_tokens_expires_at ON auth_tokens(expires_at);
+
+LLR-031: API_LOGS TABLE
+         
+         CREATE TABLE api_logs (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             request_id VARCHAR(36) NOT NULL,     -- UUID
+             endpoint VARCHAR(255) NOT NULL,
+             method VARCHAR(10) NOT NULL,
+             request_body TEXT,                   -- JSON, sanitized
+             response_code INTEGER NOT NULL,
+             response_body TEXT,                  -- JSON, truncated
+             duration_ms INTEGER,
+             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+         );
+         
+         Indexes:
+         - CREATE INDEX idx_api_logs_endpoint ON api_logs(endpoint);
+         - CREATE INDEX idx_api_logs_created_at ON api_logs(created_at);
+         - CREATE INDEX idx_api_logs_response_code ON api_logs(response_code);
+
+LLR-032: CONFIGURATIONS TABLE
+         
+         CREATE TABLE configurations (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             key VARCHAR(100) UNIQUE NOT NULL,
+             value TEXT,
+             description TEXT,
+             is_encrypted BOOLEAN DEFAULT FALSE,
+             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+         );
+         
+         Default configurations:
+         - max_file_size_mb: 10
+         - allowed_file_types: pdf,jpg,jpeg,png,xlsx,xls,csv
+         - temp_file_retention_hours: 24
+         - batch_size_limit: 50
+         - qb_api_rate_limit_per_sec: 10
+
+================================================================================
+4. API RESPONSE SPECIFICATIONS
+================================================================================
+
+LLR-033: STANDARD SUCCESS RESPONSE
+         
+         HTTP Status: 200 (OK) / 201 (Created)
+         Content-Type: application/json
+         
+         {
+             "success": true,
+             "message": "Operation completed successfully",
+             "data": { ... },
+             "meta": {
+                 "timestamp": "2026-01-14T10:30:00Z",
+                 "request_id": "550e8400-e29b-41d4-a716-446655440000",
+                 "version": "1.0.0"
+             }
+         }
+
+LLR-034: STANDARD ERROR RESPONSE
+         
+         HTTP Status: 4xx / 5xx
+         Content-Type: application/json
+         
+         {
+             "success": false,
+             "message": "Operation failed",
+             "data": null,
+             "errors": [
+                 {
+                     "code": "VALIDATION_ERROR",
+                     "field": "invoice_number",
+                     "message": "Invoice number is required",
+                     "suggestion": "Please provide a valid invoice number"
+                 }
+             ],
+             "meta": {
+                 "timestamp": "2026-01-14T10:30:00Z",
+                 "request_id": "550e8400-e29b-41d4-a716-446655440000",
+                 "version": "1.0.0"
+             }
+         }
+
+LLR-035: PAGINATION RESPONSE
+         
+         {
+             "success": true,
+             "message": "...",
+             "data": [ ... ],
+             "pagination": {
+                 "page": 1,
+                 "limit": 20,
+                 "total_items": 150,
+                 "total_pages": 8,
+                 "has_next": true,
+                 "has_prev": false
+             },
+             "meta": { ... }
+         }
+
+================================================================================
+5. DATA MODEL SPECIFICATIONS
+================================================================================
+
+LLR-036: DOCUMENT MODEL
+         
+         class Document:
+             id: str                    # UUID
+             filename: str              # Original filename
+             stored_filename: str       # UUID-prefixed filename
+             file_type: str             # Extension without dot
+             file_path: str             # Full path to stored file
+             file_size: int             # Size in bytes
+             mime_type: str             # MIME type
+             status: str                # uploaded, processing, processed, failed
+             uploaded_at: datetime      # ISO 8601 format
+             processed_at: datetime     # ISO 8601 format (nullable)
+             
+             Validation rules:
+             - filename: Required, max 255 characters
+             - file_type: Required, in allowed_file_types
+             - file_size: Required, <= max_file_size_mb * 1024 * 1024
+             - status: Required, enum value
+
+LLR-037: INVOICE MODEL
+         
+         class Invoice:
+             id: str                    # UUID
+             invoice_number: str        # Required, unique per customer
+             customer_name: str         # Required
+             customer_ref: str          # QuickBooks CustomerRef value
+             invoice_date: date         # Required, YYYY-MM-DD
+             due_date: date             # Optional, >= invoice_date
+             line_items: List[LineItem] # Required, min 1 item
+             subtotal: Decimal          # Calculated from line items
+             tax_amount: Decimal        # Optional, default 0.00
+             total_amount: Decimal      # Required, = subtotal + tax_amount
+             currency: str              # ISO 4217 code, default 'USD'
+             notes: str                 # Optional
+             status: str                # draft, validated, submitted, failed
+             qb_invoice_id: str         # QuickBooks Invoice ID (after submission)
+             created_at: datetime
+             updated_at: datetime
+
+LLR-038: LINE_ITEM MODEL
+         
+         class LineItem:
+             id: str                    # UUID
+             invoice_id: str            # FK to Invoice
+             description: str           # Required, max 4000 characters
+             quantity: Decimal          # Required, positive
+             unit_price: Decimal        # Required, positive
+             amount: Decimal            # Calculated: quantity * unit_price
+             account_ref: str           # QuickBooks AccountRef value
+             item_ref: str              # QuickBooks ItemRef value
+             
+             Validation rules:
+             - description: Required
+             - quantity: Required, > 0, max 6 decimal places
+             - unit_price: Required, > 0, max 2 decimal places
+             - amount: Must equal quantity * unit_price (±0.01)
+
+LLR-039: AUTH_TOKEN MODEL
+         
+         class AuthToken:
+             id: int                    # Auto-increment
+             access_token: str          # Encrypted
+             refresh_token: str         # Encrypted
+             token_type: str            # Default 'Bearer'
+             expires_at: datetime       # Token expiration time
+             realm_id: str              # QuickBooks company ID
+             created_at: datetime
+             updated_at: datetime
+             
+             Methods:
+             - is_expired() -> bool
+             - time_until_expiry() -> timedelta
+             - needs_refresh() -> bool  # True if expires in < 5 minutes
+
+LLR-040: NOTIFICATION MODEL
+         
+         class Notification:
+             id: str                    # UUID
+             type: str                  # success, error, warning, info
+             title: str                 # Short title
+             message: str               # Detailed message
+             data: dict                 # Additional context data
+             is_read: bool              # Default false
+             read_at: datetime          # Nullable
+             created_at: datetime
+
+================================================================================
+6. SECURITY IMPLEMENTATION SPECIFICATIONS
+================================================================================
+
+LLR-041: HTTPS ENFORCEMENT
+         Implements: NFR-010
+         
+         The application SHALL:
+         a) Redirect all HTTP requests to HTTPS in production
+         b) Set HSTS header: Strict-Transport-Security: max-age=31536000
+         c) Configure SSL/TLS with minimum TLS 1.2
+         d) Disable insecure cipher suites
+
+LLR-042: DATA ENCRYPTION AT REST
+         Implements: NFR-011
+         
+         The application SHALL:
+         a) Use Fernet symmetric encryption for sensitive data
+         b) Store encryption key in environment variable (not in code)
+         c) Encrypt: access_token, refresh_token
+         d) Use PBKDF2 for any password hashing (future enhancement)
+
+LLR-043: INPUT SANITIZATION
+         Implements: NFR-013, NFR-014
+         
+         The application SHALL:
+         a) Use parameterized queries for all database operations
+         b) Escape special characters in user input
+         c) Validate and sanitize file names: remove path traversal patterns
+         d) Limit input lengths per field specifications
+         e) Reject requests with SQL injection patterns
+
+LLR-044: SESSION MANAGEMENT
+         Implements: NFR-016
+         
+         The application SHALL:
+         a) Generate cryptographically secure session IDs
+         b) Set session timeout: 30 minutes of inactivity
+         c) Invalidate session on logout
+         d) Use HttpOnly and Secure flags for cookies
+         e) Implement CSRF protection using state parameter
+
+LLR-045: ERROR MESSAGE SECURITY
+         Implements: NFR-015
+         
+         The application SHALL NOT include in error responses:
+         a) Stack traces (production only)
+         b) Database query details
+         c) Internal file paths
+         d) Credential values (even partial)
+         e) API keys or tokens
+
+================================================================================
+7. PERFORMANCE SPECIFICATIONS
+================================================================================
+
+LLR-046: FILE UPLOAD OPTIMIZATION
+         Implements: NFR-001, NFR-002
+         
+         The application SHALL:
+         a) Use streaming for large file uploads
+         b) Set appropriate buffer size: 64KB chunks
+         c) Validate file type before complete upload
+         d) Use async I/O for file operations
+         e) Target: <5s for 10MB single file, <30s for 50 files batch
+
+LLR-047: DATA EXTRACTION OPTIMIZATION
+         Implements: NFR-003
+         
+         The application SHALL:
+         a) Use pandas chunked reading for large spreadsheets
+         b) Set chunk size: 1000 rows
+         c) Use memory-efficient data types
+         d) Release memory after processing
+         e) Target: <3s per document extraction
+
+LLR-048: API RESPONSE OPTIMIZATION
+         Implements: NFR-004
+         
+         The application SHALL:
+         a) Use connection pooling for database
+         b) Implement response caching where appropriate
+         c) Use gzip compression for responses >1KB
+         d) Minimize JSON serialization overhead
+         e) Target: <500ms average response time
+
+LLR-049: BATCH PROCESSING OPTIMIZATION
+         Implements: NFR-006, NFR-017
+         
+         The application SHALL:
+         a) Process batch items in parallel (ThreadPoolExecutor)
+         b) Limit concurrent operations: max 5 parallel extractions
+         c) Implement rate limiting for QuickBooks API: 10 req/sec
+         d) Use batch API endpoints where available
+         e) Target: <60s for 100 invoice batch submission
+
+================================================================================
+8. ERROR HANDLING SPECIFICATIONS
+================================================================================
+
+LLR-050: CUSTOM EXCEPTION CLASSES
+         
+         class QBAutomationError(Exception):
+             """Base exception for all application errors"""
+             def __init__(self, message, code, details=None):
+                 self.message = message
+                 self.code = code
+                 self.details = details or {}
+         
+         class ValidationError(QBAutomationError):
+             """Raised for data validation failures"""
+             code = "VALIDATION_ERROR"
+         
+         class FileProcessingError(QBAutomationError):
+             """Raised for file upload/processing failures"""
+             code = "FILE_PROCESSING_ERROR"
+         
+         class AuthenticationError(QBAutomationError):
+             """Raised for OAuth/authentication failures"""
+             code = "AUTHENTICATION_ERROR"
+         
+         class QuickBooksAPIError(QBAutomationError):
+             """Raised for QuickBooks API failures"""
+             code = "QUICKBOOKS_API_ERROR"
+         
+         class DataExtractionError(QBAutomationError):
+             """Raised for data extraction failures"""
+             code = "DATA_EXTRACTION_ERROR"
+
+LLR-051: GLOBAL ERROR HANDLER
+         Implements: HLR-014, NFR-019
+         
+         The application SHALL:
+         a) Catch all unhandled exceptions at application level
+         b) Log full exception details (including stack trace)
+         c) Return user-friendly error response
+         d) Attempt graceful recovery where possible
+         e) Trigger notification for critical errors
+
+================================================================================
+9. TESTING SPECIFICATIONS
+================================================================================
+
+LLR-052: UNIT TEST REQUIREMENTS
+         Implements: NFR-020
+         
+         Unit tests SHALL:
+         a) Cover all service class methods
+         b) Cover all model validation methods
+         c) Cover all utility functions
+         d) Use pytest framework
+         e) Use mock objects for external dependencies
+         f) Achieve minimum 80% code coverage
+
+LLR-053: INTEGRATION TEST REQUIREMENTS
+         
+         Integration tests SHALL:
+         a) Test complete upload-to-extraction workflow
+         b) Test OAuth authentication flow (using mock server)
+         c) Test QuickBooks submission (using sandbox)
+         d) Test error handling and recovery
+         e) Test batch processing with various sizes
+
+LLR-054: PERFORMANCE TEST REQUIREMENTS
+         
+         Performance tests SHALL verify:
+         a) Single file upload: <5s for 10MB
+         b) Batch upload: <30s for 50 files
+         c) Data extraction: <3s per document
+         d) API response: <500ms average
+         e) Batch submission: <60s for 100 invoices
+
+================================================================================
+10. TRACEABILITY MATRIX
+================================================================================
+
+┌─────────┬────────────────────────────────────────────────────────────────────┐
+│ LLR ID  │ Traces To (HLR/FR/NFR)                                             │
+├─────────┼────────────────────────────────────────────────────────────────────┤
+│ LLR-001 │ FR-006, FR-007                                                     │
+│ LLR-002 │ FR-007, NFR-001                                                    │
+│ LLR-003 │ FR-002, HLR-001                                                    │
+│ LLR-004 │ FR-003, HLR-002                                                    │
+│ LLR-005 │ FR-004, HLR-003                                                    │
+│ LLR-006 │ FR-005                                                             │
+│ LLR-007 │ FR-008, HLR-004                                                    │
+│ LLR-008 │ FR-009                                                             │
+│ LLR-009 │ FR-010, HLR-005                                                    │
+│ LLR-010 │ FR-011, HLR-006                                                    │
+│ LLR-011 │ FR-012                                                             │
+│ LLR-012 │ FR-013                                                             │
+│ LLR-013 │ FR-015, HLR-007                                                    │
+│ LLR-014 │ FR-018                                                             │
+│ LLR-015 │ FR-016                                                             │
+│ LLR-016 │ FR-017                                                             │
+│ LLR-017 │ FR-019                                                             │
+│ LLR-018 │ FR-021, HLR-008                                                    │
+│ LLR-019 │ FR-022                                                             │
+│ LLR-020 │ FR-023                                                             │
+│ LLR-021 │ FR-024, HLR-009                                                    │
+│ LLR-022 │ FR-025                                                             │
+│ LLR-023 │ FR-026                                                             │
+│ LLR-024 │ FR-027                                                             │
+│ LLR-025 │ FR-028                                                             │
+│ LLR-026 │ FR-029                                                             │
+│ LLR-027 │ FR-030, FR-031                                                     │
+│ LLR-028 │ FR-032                                                             │
+│ LLR-029 │ FR-033, HLR-014                                                    │
+│ LLR-030 │ Database Schema (auth_tokens)                                      │
+│ LLR-031 │ Database Schema (api_logs)                                         │
+│ LLR-032 │ Database Schema (configurations)                                   │
+│ LLR-033 │ API Response Format                                                │
+│ LLR-034 │ API Error Response Format                                          │
+│ LLR-035 │ API Pagination Format                                              │
+│ LLR-036 │ Document Model                                                     │
+│ LLR-037 │ Invoice Model                                                      │
+│ LLR-038 │ LineItem Model                                                     │
+│ LLR-039 │ AuthToken Model                                                    │
+│ LLR-040 │ Notification Model                                                 │
+│ LLR-041 │ NFR-010                                                            │
+│ LLR-042 │ NFR-011                                                            │
+│ LLR-043 │ NFR-013, NFR-014                                                   │
+│ LLR-044 │ NFR-016                                                            │
+│ LLR-045 │ NFR-015                                                            │
+│ LLR-046 │ NFR-001, NFR-002                                                   │
+│ LLR-047 │ NFR-003                                                            │
+│ LLR-048 │ NFR-004                                                            │
+│ LLR-049 │ NFR-006, NFR-017                                                   │
+│ LLR-050 │ Error Handling Classes                                             │
+│ LLR-051 │ HLR-014, NFR-019                                                   │
+│ LLR-052 │ NFR-020                                                            │
+│ LLR-053 │ Integration Testing                                                │
+│ LLR-054 │ Performance Testing                                                │
+└─────────┴────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+11. DOCUMENT REFERENCES
+================================================================================
+
+Related Documents:
+- Business Requirements Document (Business requirements.txt)
+- Functional Requirements Document (Functional requirements.txt)
+- Non-Functional Requirements Document (Non functional requirement.txt)
+- High Level Requirements Document (High level requirements.txt)
+- Design & Development Plan (plan.md)
+
+External References:
+- QuickBooks API Documentation: 
+  https://developer.intuit.com/app/developer/qbo/docs/api/accounting/all-entities/invoice
+- OAuth 2.0 Guide: 
+  https://developer.intuit.com/app/developer/qbo/docs/develop/authentication-and-authorization
+- Pandas Documentation: https://pandas.pydata.org/docs/
+
+================================================================================
+                            END OF DOCUMENT
+================================================================================

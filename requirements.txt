@@ -1,0 +1,50 @@
+# QBAutomation - Requirements
+# Version: 1.0
+# Created: January 14, 2026
+
+# Web Frameworks
+flask>=3.0.0
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+a2wsgi>=1.10.0
+
+# Data Processing
+pandas>=2.1.0
+openpyxl>=3.1.0
+xlrd>=2.0.0
+
+# Database
+SQLAlchemy>=2.0.0
+
+# Authentication & Security
+python-dotenv>=1.0.0
+cryptography>=41.0.0
+PyJWT>=2.8.0
+httpx>=0.26.0
+
+# QuickBooks API
+intuit-oauth>=1.2.6
+python-quickbooks>=0.9.5
+
+# Validation
+pydantic>=2.5.0
+email-validator>=2.1.0
+
+# File Handling
+python-multipart>=0.0.6
+aiofiles>=23.2.0
+
+# Utilities
+uuid6>=2024.1.12
+python-dateutil>=2.8.0
+
+# Testing
+pytest>=7.4.0
+pytest-asyncio>=0.23.0
+pytest-cov>=4.1.0
+
+# Development
+black>=24.1.0
+isort>=5.13.0
+flake8>=7.0.0
+

@@ -1,0 +1,268 @@
+@startuml QBAutomation_UseCase_Diagram
+
+'================================================================================
+' QUICKBOOKS AUTOMATION PROJECT - USE CASE DIAGRAM
+' Version: 1.0
+' Created: January 14, 2026
+' Based on: Business, Functional, Non-Functional, HLR, LLR Requirements
+'================================================================================
+
+title QuickBooks Automation System - Use Case Diagram
+
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+    BackgroundColor<<upload>> LightBlue
+    BackgroundColor<<extract>> LightGreen
+    BackgroundColor<<auth>> LightYellow
+    BackgroundColor<<qb>> LightCoral
+    BackgroundColor<<notify>> Lavender
+    BackgroundColor<<log>> LightGray
+}
+
+'================================================================================
+' ACTORS
+'================================================================================
+
+actor "User" as User
+actor "QuickBooks\nOnline API" as QBAPI <<external>>
+actor "System\nScheduler" as Scheduler <<system>>
+
+'================================================================================
+' SYSTEM BOUNDARY
+'================================================================================
+
+rectangle "QBAutomation System" {
+    
+    '--------------------------------------------------------------------------
+    ' DOCUMENT UPLOAD MODULE (FR-001 to FR-007)
+    '--------------------------------------------------------------------------
+    package "Document Upload Module" <<Rectangle>> {
+        usecase "Upload Single File\n(FR-002)" as UC_UploadSingle <<upload>>
+        usecase "Upload Batch Files\n(FR-003)" as UC_UploadBatch <<upload>>
+        usecase "View Upload Progress\n(FR-005)" as UC_ViewProgress <<upload>>
+        usecase "Validate File Type\n(FR-006)" as UC_ValidateType <<upload>>
+        usecase "Validate File Size\n(FR-007)" as UC_ValidateSize <<upload>>
+        usecase "Store Temporary Files\n(FR-004)" as UC_StoreTemp <<upload>>
+        usecase "Delete Uploaded File" as UC_DeleteFile <<upload>>
+    }
+    
+    '--------------------------------------------------------------------------
+    ' DATA EXTRACTION MODULE (FR-008 to FR-013)
+    '--------------------------------------------------------------------------
+    package "Data Extraction Module" <<Rectangle>> {
+        usecase "Extract Data from\nSpreadsheet\n(FR-008)" as UC_ExtractData <<extract>>
+        usecase "Map Column Data\n(FR-009)" as UC_MapColumns <<extract>>
+        usecase "Validate Extracted\nData\n(FR-010)" as UC_ValidateData <<extract>>
+        usecase "Preview Extracted\nData\n(FR-011)" as UC_PreviewData <<extract>>
+        usecase "Edit Extracted Data\n(FR-012)" as UC_EditData <<extract>>
+        usecase "Batch Extraction\n(FR-013)" as UC_BatchExtract <<extract>>
+    }
+    
+    '--------------------------------------------------------------------------
+    ' AUTHENTICATION MODULE (FR-014 to FR-019)
+    '--------------------------------------------------------------------------
+    package "Authentication Module" <<Rectangle>> {
+        usecase "Enter QuickBooks\nCredentials\n(FR-014)" as UC_EnterCreds <<auth>>
+        usecase "Initiate OAuth 2.0\nAuthentication\n(FR-015)" as UC_InitOAuth <<auth>>
+        usecase "Handle OAuth\nCallback\n(FR-018)" as UC_HandleCallback <<auth>>
+        usecase "Store Tokens\nSecurely\n(FR-016)" as UC_StoreTokens <<auth>>
+        usecase "Refresh Access\nToken\n(FR-017)" as UC_RefreshToken <<auth>>
+        usecase "View Connection\nStatus\n(FR-019)" as UC_ViewConnStatus <<auth>>
+    }
+    
+    '--------------------------------------------------------------------------
+    ' QUICKBOOKS INTEGRATION MODULE (FR-020 to FR-025)
+    '--------------------------------------------------------------------------
+    package "QuickBooks Integration Module" <<Rectangle>> {
+        usecase "Create Invoice\nin QuickBooks\n(FR-021)" as UC_CreateInvoice <<qb>>
+        usecase "Create Bill in\nQuickBooks\n(FR-022)" as UC_CreateBill <<qb>>
+        usecase "Create Credit Note\n(FR-023)" as UC_CreateCreditNote <<qb>>
+        usecase "Batch Submit\nInvoices\n(FR-024)" as UC_BatchSubmit <<qb>>
+        usecase "Ensure Data\nIntegrity\n(FR-025)" as UC_DataIntegrity <<qb>>
+    }
+    
+    '--------------------------------------------------------------------------
+    ' NOTIFICATION MODULE (FR-026 to FR-029)
+    '--------------------------------------------------------------------------
+    package "Notification Module" <<Rectangle>> {
+        usecase "Display Success\nNotification\n(FR-026)" as UC_SuccessNotify <<notify>>
+        usecase "Display Failure\nNotification\n(FR-027)" as UC_FailureNotify <<notify>>
+        usecase "View Notification\nHistory\n(FR-028)" as UC_ViewNotifyHistory <<notify>>
+        usecase "Mark Notification\nas Read\n(FR-029)" as UC_MarkRead <<notify>>
+    }
+    
+    '--------------------------------------------------------------------------
+    ' LOGGING MODULE (FR-030 to FR-033)
+    '--------------------------------------------------------------------------
+    package "Logging Module" <<Rectangle>> {
+        usecase "Log Extraction\nErrors\n(FR-030)" as UC_LogExtractError <<log>>
+        usecase "Log Submission\nErrors\n(FR-031)" as UC_LogSubmitError <<log>>
+        usecase "Log API Requests\n(FR-032)" as UC_LogAPIRequests <<log>>
+        usecase "View Error\nReports\n(FR-033)" as UC_ViewErrorReports <<log>>
+    }
+}
+
+'================================================================================
+' USER ASSOCIATIONS
+'================================================================================
+
+' Document Upload
+User --> UC_UploadSingle
+User --> UC_UploadBatch
+User --> UC_ViewProgress
+User --> UC_DeleteFile
+
+' Data Extraction
+User --> UC_ExtractData
+User --> UC_PreviewData
+User --> UC_EditData
+User --> UC_BatchExtract
+
+' Authentication
+User --> UC_EnterCreds
+User --> UC_InitOAuth
+User --> UC_ViewConnStatus
+
+' QuickBooks Integration
+User --> UC_CreateInvoice
+User --> UC_CreateBill
+User --> UC_CreateCreditNote
+User --> UC_BatchSubmit
+
+' Notifications
+User --> UC_ViewNotifyHistory
+User --> UC_MarkRead
+
+' Logging
+User --> UC_ViewErrorReports
+
+'================================================================================
+' QUICKBOOKS API ASSOCIATIONS
+'================================================================================
+
+UC_HandleCallback --> QBAPI
+UC_RefreshToken --> QBAPI
+UC_CreateInvoice --> QBAPI
+UC_CreateBill --> QBAPI
+UC_CreateCreditNote --> QBAPI
+UC_BatchSubmit --> QBAPI
+UC_ViewConnStatus --> QBAPI
+
+'================================================================================
+' SYSTEM SCHEDULER ASSOCIATIONS
+'================================================================================
+
+Scheduler --> UC_RefreshToken : <<automated>>
+Scheduler --> UC_StoreTemp : <<cleanup>>
+
+'================================================================================
+' INCLUDE RELATIONSHIPS
+'================================================================================
+
+' Upload includes validation
+UC_UploadSingle ..> UC_ValidateType : <<include>>
+UC_UploadSingle ..> UC_ValidateSize : <<include>>
+UC_UploadSingle ..> UC_StoreTemp : <<include>>
+UC_UploadBatch ..> UC_ValidateType : <<include>>
+UC_UploadBatch ..> UC_ValidateSize : <<include>>
+UC_UploadBatch ..> UC_StoreTemp : <<include>>
+
+' Extraction includes mapping and validation
+UC_ExtractData ..> UC_MapColumns : <<include>>
+UC_ExtractData ..> UC_ValidateData : <<include>>
+UC_BatchExtract ..> UC_ExtractData : <<include>>
+
+' OAuth includes callback and token storage
+UC_InitOAuth ..> UC_HandleCallback : <<include>>
+UC_HandleCallback ..> UC_StoreTokens : <<include>>
+
+' QuickBooks operations include data integrity
+UC_CreateInvoice ..> UC_DataIntegrity : <<include>>
+UC_CreateBill ..> UC_DataIntegrity : <<include>>
+UC_CreateCreditNote ..> UC_DataIntegrity : <<include>>
+UC_BatchSubmit ..> UC_CreateInvoice : <<include>>
+
+' QuickBooks operations include logging
+UC_CreateInvoice ..> UC_LogAPIRequests : <<include>>
+UC_CreateBill ..> UC_LogAPIRequests : <<include>>
+UC_CreateCreditNote ..> UC_LogAPIRequests : <<include>>
+UC_BatchSubmit ..> UC_LogAPIRequests : <<include>>
+
+'================================================================================
+' EXTEND RELATIONSHIPS
+'================================================================================
+
+' Notifications extend operations
+UC_SuccessNotify ..> UC_CreateInvoice : <<extend>>
+UC_SuccessNotify ..> UC_CreateBill : <<extend>>
+UC_SuccessNotify ..> UC_CreateCreditNote : <<extend>>
+UC_SuccessNotify ..> UC_BatchSubmit : <<extend>>
+
+UC_FailureNotify ..> UC_CreateInvoice : <<extend>>
+UC_FailureNotify ..> UC_CreateBill : <<extend>>
+UC_FailureNotify ..> UC_CreateCreditNote : <<extend>>
+UC_FailureNotify ..> UC_BatchSubmit : <<extend>>
+UC_FailureNotify ..> UC_ExtractData : <<extend>>
+
+' Error logging extends operations
+UC_LogExtractError ..> UC_ExtractData : <<extend>>
+UC_LogSubmitError ..> UC_CreateInvoice : <<extend>>
+UC_LogSubmitError ..> UC_CreateBill : <<extend>>
+UC_LogSubmitError ..> UC_CreateCreditNote : <<extend>>
+
+' Token refresh extends authentication
+UC_RefreshToken ..> UC_InitOAuth : <<extend>>
+
+'================================================================================
+' NOTES
+'================================================================================
+
+note right of User
+  **Primary Actor**
+  - Uploads financial documents
+  - Reviews extracted data
+  - Initiates QuickBooks submissions
+  - Manages notifications
+end note
+
+note right of QBAPI
+  **External System**
+  - OAuth 2.0 Provider
+  - Invoice/Bill/Credit Note API
+  - Company Data API
+end note
+
+note bottom of "Document Upload Module"
+  **NFR Performance:**
+  - Single file: <5s for 10MB
+  - Batch: <30s for 50 files
+  **Supported Formats:**
+  PDF, JPG, JPEG, PNG, XLSX, CSV
+end note
+
+note bottom of "QuickBooks Integration Module"
+  **NFR Performance:**
+  - Single invoice: <5s
+  - Batch (100): <60s
+  **Security:**
+  - OAuth 2.0
+  - HTTPS only
+end note
+
+'================================================================================
+' LEGEND
+'================================================================================
+
+legend right
+  |= Color |= Module |
+  | <#LightBlue> | Document Upload |
+  | <#LightGreen> | Data Extraction |
+  | <#LightYellow> | Authentication |
+  | <#LightCoral> | QuickBooks Integration |
+  | <#Lavender> | Notification |
+  | <#LightGray> | Logging |
+endlegend
+
+@enduml

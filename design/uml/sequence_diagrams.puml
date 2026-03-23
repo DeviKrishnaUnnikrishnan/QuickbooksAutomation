@@ -1,0 +1,927 @@
+@startuml QBAutomation_Sequence_Diagrams
+
+'================================================================================
+' QUICKBOOKS AUTOMATION PROJECT - SEQUENCE DIAGRAMS
+' Version: 1.0
+' Created: January 14, 2026
+' Based on: Business, Functional, Non-Functional, HLR, LLR Requirements
+'================================================================================
+
+title QuickBooks Automation System - Sequence Diagrams
+
+'================================================================================
+' STYLING
+'================================================================================
+
+skinparam sequenceArrowThickness 2
+skinparam roundcorner 10
+skinparam maxmessagesize 200
+skinparam sequenceParticipant underline
+
+skinparam participant {
+    BackgroundColor LightBlue
+    BorderColor DarkBlue
+}
+
+skinparam actor {
+    BackgroundColor LightYellow
+    BorderColor DarkOrange
+}
+
+skinparam database {
+    BackgroundColor LightGreen
+    BorderColor DarkGreen
+}
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 1: SINGLE FILE UPLOAD FLOW
+' Implements: FR-002, FR-004, FR-005, FR-006, FR-007
+' LLR: LLR-001, LLR-002, LLR-003, LLR-005, LLR-006
+'================================================================================
+
+@startuml SD01_Single_File_Upload
+
+title SD-01: Single File Upload Sequence\n(FR-002, FR-004, FR-005, FR-006, FR-007)
+
+actor "User" as User
+participant "Frontend\n(Upload Module)" as Frontend
+participant "UploadController\n(/api/v1/upload/single)" as Controller
+participant "FileHandlerService" as FileService
+participant "ValidatorService" as Validator
+participant "Temp Storage\n(./temp/uploads/)" as Storage
+
+autonumber
+
+== File Selection ==
+User -> Frontend : Select file for upload
+Frontend -> Frontend : Display file info\n(name, size, type)
+Frontend -> User : Show upload preview
+
+== Upload Initiation ==
+User -> Frontend : Click "Upload" button
+Frontend -> Frontend : Create FormData with file
+
+== File Upload (with Progress) ==
+Frontend -> Controller : POST /api/v1/upload/single\n[multipart/form-data]
+activate Controller
+
+note right of Frontend
+  **NFR-001**: Upload must complete
+  in < 5 seconds for 10MB file
+end note
+
+Frontend -> Frontend : onprogress event\nUpdate progress bar
+
+== File Validation ==
+Controller -> FileService : upload_file(file)
+activate FileService
+
+FileService -> Validator : validate_file_type(file)
+activate Validator
+
+alt Invalid File Type
+    Validator --> FileService : InvalidFileTypeError
+    FileService --> Controller : ValidationError
+    Controller --> Frontend : HTTP 400\n{"error": "Invalid file type"}
+    Frontend --> User : Display error message
+else Valid File Type
+    Validator --> FileService : true
+end alt
+deactivate Validator
+
+FileService -> Validator : validate_file_size(file)
+activate Validator
+
+alt File Too Large (>10MB)
+    Validator --> FileService : FileSizeExceededError
+    FileService --> Controller : ValidationError
+    Controller --> Frontend : HTTP 400\n{"error": "File size exceeds limit"}
+    Frontend --> User : Display error message
+else Valid File Size
+    Validator --> FileService : true
+end alt
+deactivate Validator
+
+== File Storage ==
+FileService -> FileService : Generate UUID filename\n{uuid}_{original_name}
+FileService -> Storage : Store file
+Storage --> FileService : File path
+
+FileService -> FileService : Create Document object\n{id, filename, file_path,\nstatus: "uploaded"}
+FileService --> Controller : Document object
+deactivate FileService
+
+Controller --> Frontend : HTTP 201\n{"success": true,\n"data": Document}
+deactivate Controller
+
+Frontend --> User : Display success message\nShow document details
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 2: BATCH FILE UPLOAD FLOW
+' Implements: FR-003, FR-004, FR-005, FR-006, FR-007
+' LLR: LLR-001, LLR-002, LLR-004, LLR-005, LLR-006
+'================================================================================
+
+@startuml SD02_Batch_File_Upload
+
+title SD-02: Batch File Upload Sequence\n(FR-003, FR-004, FR-005, FR-006, FR-007)
+
+actor "User" as User
+participant "Frontend\n(Upload Module)" as Frontend
+participant "UploadController\n(/api/v1/upload/batch)" as Controller
+participant "FileHandlerService" as FileService
+participant "ValidatorService" as Validator
+participant "Temp Storage" as Storage
+
+autonumber
+
+== File Selection ==
+User -> Frontend : Select multiple files\n(drag-drop or browse)
+Frontend -> Frontend : Display file list\n(names, sizes, types)
+Frontend -> User : Show batch upload preview
+
+== Upload Initiation ==
+User -> Frontend : Click "Upload All" button
+Frontend -> Frontend : Create FormData with files array
+
+== Batch Upload ==
+Frontend -> Controller : POST /api/v1/upload/batch\n[multipart/form-data]
+activate Controller
+
+note right of Frontend
+  **NFR-002**: Batch upload must complete
+  in < 30 seconds for 50 files
+end note
+
+Controller -> Controller : Check batch size limit (max 50)
+
+alt Batch Size Exceeded
+    Controller --> Frontend : HTTP 400\n{"error": "Max 50 files allowed"}
+    Frontend --> User : Display error
+end alt
+
+Controller -> FileService : upload_batch(files)
+activate FileService
+
+loop For each file in batch
+    FileService -> Validator : validate_file(file)
+    activate Validator
+    
+    alt Validation Failed
+        Validator --> FileService : ValidationError
+        FileService -> FileService : Add to failed list
+    else Validation Passed
+        Validator --> FileService : true
+        FileService -> FileService : Generate UUID filename
+        FileService -> Storage : Store file
+        Storage --> FileService : File path
+        FileService -> FileService : Create Document\nAdd to successful list
+    end alt
+    deactivate Validator
+    
+    FileService --> Controller : Progress update
+    Controller --> Frontend : SSE: Progress event
+    Frontend -> Frontend : Update progress bar\n& file status icons
+end loop
+
+FileService --> Controller : BatchResult\n{successful: [], failed: []}
+deactivate FileService
+
+Controller --> Frontend : HTTP 201\n{"success": true,\n"data": {"successful": [...],\n"failed": [...]}}
+deactivate Controller
+
+Frontend --> User : Display batch results\nHighlight failed files
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 3: DATA EXTRACTION FROM SPREADSHEET
+' Implements: FR-008, FR-009, FR-010, FR-011, FR-012
+' LLR: LLR-007, LLR-008, LLR-009, LLR-010, LLR-011
+'================================================================================
+
+@startuml SD03_Data_Extraction
+
+title SD-03: Data Extraction from Spreadsheet\n(FR-008, FR-009, FR-010, FR-011, FR-012)
+
+actor "User" as User
+participant "Frontend\n(Extraction Module)" as Frontend
+participant "ExtractionController" as Controller
+participant "DataExtractorService" as Extractor
+participant "ValidatorService" as Validator
+participant "Temp Storage" as Storage
+
+autonumber
+
+== Extraction Request ==
+User -> Frontend : Select uploaded document\nClick "Extract Data"
+Frontend -> Controller : POST /api/v1/extract/{document_id}
+activate Controller
+
+note right of Controller
+  **NFR-003**: Extraction must complete
+  in < 3 seconds per document
+end note
+
+Controller -> Extractor : extract_from_spreadsheet(document)
+activate Extractor
+
+== File Reading ==
+Extractor -> Storage : Read file from path
+Storage --> Extractor : File content
+
+alt XLSX/XLS File
+    Extractor -> Extractor : pd.read_excel(file_path,\nengine='openpyxl')
+else CSV File
+    Extractor -> Extractor : pd.read_csv(file_path,\nencoding='utf-8')
+end alt
+
+== Column Mapping ==
+Extractor -> Extractor : Identify columns\nusing mapping rules
+
+note right of Extractor
+  **Column Mapping (LLR-008)**
+  invoice_number ← invoice_no, inv_no, invoice#
+  customer_name ← customer, client, vendor
+  invoice_date ← date, inv_date, bill_date
+  total_amount ← total, amount, grand_total
+end note
+
+Extractor -> Extractor : Map DataFrame to\nInvoice objects
+
+== Data Validation ==
+loop For each Invoice
+    Extractor -> Validator : validate_invoice(invoice)
+    activate Validator
+    
+    Validator -> Validator : Check required fields\n(invoice_number, customer_name,\ninvoice_date, total_amount)
+    Validator -> Validator : Validate date formats
+    Validator -> Validator : Validate numeric fields
+    Validator -> Validator : Validate line items
+    
+    alt Validation Errors Found
+        Validator --> Extractor : ValidationResult\n{is_valid: false, errors: [...]}
+        Extractor -> Extractor : Mark invoice with warnings
+    else All Valid
+        Validator --> Extractor : ValidationResult\n{is_valid: true}
+    end alt
+    deactivate Validator
+end loop
+
+Extractor --> Controller : ExtractionResult\n{invoices: [...],\nwarnings: [...],\nunmapped_columns: [...]}
+deactivate Extractor
+
+Controller --> Frontend : HTTP 200\n{"success": true,\n"data": ExtractionResult}
+deactivate Controller
+
+== Data Preview ==
+Frontend -> Frontend : Display extracted data\nin editable table
+Frontend -> Frontend : Highlight validation\nwarnings in red
+Frontend --> User : Show extraction results\nwith edit capabilities
+
+== User Edits (Optional) ==
+User -> Frontend : Edit invoice data
+Frontend -> Controller : PUT /api/v1/extract/{document_id}\n[Invoice JSON]
+activate Controller
+Controller -> Validator : validate_invoice(invoice)
+Controller --> Frontend : HTTP 200\n{"data": Updated Invoice}
+deactivate Controller
+Frontend --> User : Show updated data
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 4: OAUTH 2.0 AUTHENTICATION FLOW
+' Implements: FR-015, FR-016, FR-017, FR-018, FR-019
+' LLR: LLR-013, LLR-014, LLR-015, LLR-016, LLR-017
+'================================================================================
+
+@startuml SD04_OAuth_Authentication
+
+title SD-04: OAuth 2.0 Authentication Flow\n(FR-015, FR-016, FR-017, FR-018, FR-019)
+
+actor "User" as User
+participant "Frontend\n(Auth Module)" as Frontend
+participant "QuickBooksController" as Controller
+participant "AuthService" as AuthService
+database "SQLite\n(auth_tokens)" as Database
+participant "QuickBooks\nOAuth Server" as QBOAuth
+participant "QuickBooks\nAPI" as QBAPI
+
+autonumber
+
+== Initiate OAuth ==
+User -> Frontend : Click "Connect to QuickBooks"
+Frontend -> Controller : GET /api/v1/quickbooks/auth/url
+activate Controller
+
+Controller -> AuthService : get_authorization_url()
+activate AuthService
+
+AuthService -> AuthService : Generate state token\n(secrets.token_urlsafe(32))
+AuthService -> AuthService : Store state in session
+AuthService -> AuthService : Build OAuth URL with:\n- client_id\n- redirect_uri\n- response_type=code\n- scope\n- state
+
+AuthService --> Controller : Authorization URL
+deactivate AuthService
+
+Controller --> Frontend : HTTP 200\n{"auth_url": "https://..."}
+deactivate Controller
+
+== User Authorization ==
+Frontend -> Frontend : Open OAuth popup/redirect
+Frontend -> QBOAuth : Redirect to authorization URL
+QBOAuth -> User : Display QuickBooks login
+User -> QBOAuth : Enter credentials & authorize
+QBOAuth -> QBOAuth : Generate authorization code
+
+== OAuth Callback ==
+QBOAuth -> Controller : GET /api/v1/quickbooks/auth/callback\n?code={code}&state={state}&realmId={realmId}
+activate Controller
+
+Controller -> AuthService : exchange_code_for_token(code, state, realmId)
+activate AuthService
+
+AuthService -> AuthService : Validate state matches session
+
+alt Invalid State (CSRF Protection)
+    AuthService --> Controller : AuthenticationError
+    Controller --> Frontend : HTTP 400\n{"error": "Invalid state"}
+    Frontend --> User : Show error message
+end alt
+
+== Token Exchange ==
+AuthService -> QBOAuth : POST /oauth2/v1/tokens/bearer\n[grant_type=authorization_code,\ncode, redirect_uri]
+note right of AuthService
+  Authorization Header:
+  Basic base64(client_id:client_secret)
+end note
+
+QBOAuth --> AuthService : Token Response\n{access_token, refresh_token,\nexpires_in, token_type}
+
+== Secure Token Storage ==
+AuthService -> AuthService : Encrypt tokens\nusing Fernet encryption
+
+note right of AuthService
+  **NFR-011**: Encrypt sensitive
+  data at rest
+end note
+
+AuthService -> Database : INSERT auth_tokens\n(encrypted_access_token,\nencrypted_refresh_token,\nexpires_at, realm_id)
+Database --> AuthService : Success
+
+AuthService --> Controller : AuthToken object
+deactivate AuthService
+
+Controller --> Frontend : HTTP 200\n{"success": true,\n"message": "Connected"}
+deactivate Controller
+
+== Verify Connection ==
+Frontend -> Controller : GET /api/v1/quickbooks/connection/status
+activate Controller
+
+Controller -> AuthService : validate_connection()
+activate AuthService
+
+AuthService -> Database : Get current token
+AuthService -> AuthService : Decrypt access_token
+AuthService -> QBAPI : GET /v3/company/{realmId}/companyinfo
+QBAPI --> AuthService : Company Info
+
+AuthService --> Controller : ConnectionStatus\n{connected: true,\ncompany_name: "..."}
+deactivate AuthService
+
+Controller --> Frontend : HTTP 200\n{"connected": true, ...}
+deactivate Controller
+
+Frontend --> User : Display "Connected"\nShow company name
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 5: TOKEN REFRESH FLOW
+' Implements: FR-017
+' LLR: LLR-016
+'================================================================================
+
+@startuml SD05_Token_Refresh
+
+title SD-05: Automatic Token Refresh Flow\n(FR-017, LLR-016)
+
+participant "Any API Call" as Caller
+participant "AuthService" as AuthService
+database "SQLite\n(auth_tokens)" as Database
+participant "QuickBooks\nOAuth Server" as QBOAuth
+
+autonumber
+
+== Pre-API Call Check ==
+Caller -> AuthService : get_valid_token()
+activate AuthService
+
+AuthService -> Database : Get current token
+Database --> AuthService : AuthToken
+
+AuthService -> AuthService : Check token expiration\nexpires_at vs current_time
+
+alt Token Valid (>5 min remaining)
+    AuthService --> Caller : Decrypted access_token
+else Token Expiring (<5 min) or Expired
+    == Token Refresh ==
+    AuthService -> AuthService : Decrypt refresh_token
+    
+    AuthService -> QBOAuth : POST /oauth2/v1/tokens/bearer\n[grant_type=refresh_token,\nrefresh_token]
+    
+    alt Refresh Successful
+        QBOAuth --> AuthService : New Token Response\n{access_token, refresh_token,\nexpires_in}
+        
+        AuthService -> AuthService : Encrypt new tokens
+        AuthService -> Database : UPDATE auth_tokens\n(new tokens, expires_at)
+        Database --> AuthService : Success
+        
+        AuthService -> AuthService : Log token refresh
+        AuthService --> Caller : New access_token
+    else Refresh Failed
+        QBOAuth --> AuthService : Error Response
+        AuthService --> Caller : AuthenticationError\n(Re-authentication required)
+    end alt
+end alt
+
+deactivate AuthService
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 6: CREATE INVOICE IN QUICKBOOKS
+' Implements: FR-021, FR-025, FR-026, FR-027
+' LLR: LLR-018, LLR-022, LLR-023, LLR-024
+'================================================================================
+
+@startuml SD06_Create_Invoice
+
+title SD-06: Create Invoice in QuickBooks\n(FR-021, FR-025, FR-026, FR-027)
+
+actor "User" as User
+participant "Frontend" as Frontend
+participant "QuickBooksController" as Controller
+participant "QuickBooksService" as QBService
+participant "AuthService" as AuthService
+participant "ValidatorService" as Validator
+participant "NotificationService" as Notifier
+participant "LoggerService" as Logger
+participant "QuickBooks API" as QBAPI
+database "SQLite\n(api_logs)" as Database
+
+autonumber
+
+== Submit Invoice ==
+User -> Frontend : Review extracted data\nClick "Submit to QuickBooks"
+Frontend -> Controller : POST /api/v1/quickbooks/invoice\n[Invoice JSON]
+activate Controller
+
+note right of Controller
+  **NFR-005**: Submission must complete
+  in < 5 seconds per invoice
+end note
+
+== Data Validation ==
+Controller -> Validator : validate_invoice(invoice)
+activate Validator
+
+alt Validation Failed
+    Validator --> Controller : ValidationResult\n{is_valid: false, errors: [...]}
+    Controller -> Notifier : notify_failure(errors)
+    Controller --> Frontend : HTTP 400\n{"errors": [...]}
+    Frontend --> User : Display validation errors
+end alt
+
+Validator --> Controller : ValidationResult\n{is_valid: true}
+deactivate Validator
+
+== Get Valid Token ==
+Controller -> QBService : create_invoice(invoice)
+activate QBService
+
+QBService -> AuthService : get_valid_token()
+AuthService --> QBService : access_token
+
+== Transform to QB Format ==
+QBService -> QBService : Transform Invoice to\nQuickBooks format
+
+note right of QBService
+  **QuickBooks Invoice Format**
+  {
+    "Line": [{
+      "DetailType": "SalesItemLineDetail",
+      "Amount": amount,
+      "SalesItemLineDetail": {...}
+    }],
+    "CustomerRef": {"value": "..."},
+    "DocNumber": "...",
+    "TxnDate": "...",
+    "DueDate": "..."
+  }
+end note
+
+== API Call ==
+QBService -> Logger : log_api_request(endpoint, method, body)
+Logger -> Database : INSERT api_logs
+
+QBService -> QBAPI : POST /v3/company/{realmId}/invoice\n[Authorization: Bearer {token}]\n[Content-Type: application/json]
+
+alt API Success
+    QBAPI --> QBService : HTTP 200\n{Invoice with QB ID}
+    
+    QBService -> Logger : log_api_response(200, response)
+    Logger -> Database : UPDATE api_logs
+    
+    QBService --> Controller : APIResponse\n{success: true, qb_invoice_id: "..."}
+    deactivate QBService
+    
+    Controller -> Notifier : notify_success(\n"Invoice created",\n{qb_invoice_id: "..."})
+    activate Notifier
+    Notifier --> Frontend : Notification event
+    deactivate Notifier
+    
+    Controller --> Frontend : HTTP 201\n{"success": true,\n"data": {qb_invoice_id}}
+    Frontend --> User : Display success\nShow QB Invoice ID
+    
+else API Error
+    QBAPI --> QBService : HTTP 4xx/5xx\n{error details}
+    
+    QBService -> Logger : log_api_response(error_code, error)
+    Logger -> Database : UPDATE api_logs
+    
+    QBService --> Controller : QuickBooksAPIError
+    deactivate QBService
+    
+    Controller -> Notifier : notify_failure(\n"Submission failed",\nerror_details)
+    activate Notifier
+    Notifier --> Frontend : Notification event
+    deactivate Notifier
+    
+    Controller --> Frontend : HTTP 422\n{"success": false,\n"errors": [...]}
+    Frontend --> User : Display error details
+end alt
+
+deactivate Controller
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 7: BATCH INVOICE SUBMISSION
+' Implements: FR-024, FR-025
+' LLR: LLR-021, LLR-022
+'================================================================================
+
+@startuml SD07_Batch_Invoice_Submission
+
+title SD-07: Batch Invoice Submission\n(FR-024, FR-025, LLR-021)
+
+actor "User" as User
+participant "Frontend" as Frontend
+participant "QuickBooksController" as Controller
+participant "QuickBooksService" as QBService
+participant "AuthService" as AuthService
+participant "ValidatorService" as Validator
+participant "NotificationService" as Notifier
+participant "QuickBooks\nBatch API" as QBAPI
+
+autonumber
+
+== Initiate Batch Submission ==
+User -> Frontend : Select multiple invoices\nClick "Submit All"
+Frontend -> Controller : POST /api/v1/quickbooks/invoice/batch\n[List of Invoices]
+activate Controller
+
+note right of Controller
+  **NFR-006**: Batch submission must
+  complete in < 60 seconds for 100 invoices
+end note
+
+Controller -> Controller : Validate batch size (max 100)
+
+== Pre-validation ==
+Controller -> Validator : validate_batch(invoices)
+activate Validator
+
+loop For each invoice
+    Validator -> Validator : validate_invoice(invoice)
+end loop
+
+Validator --> Controller : BatchValidationResult\n{valid: [...], invalid: [...]}
+deactivate Validator
+
+alt Any Invalid Invoices
+    Controller --> Frontend : HTTP 400\n{"invalid_invoices": [...]}
+    Frontend --> User : Highlight invalid invoices
+end alt
+
+== Batch Processing ==
+Controller -> QBService : batch_create_invoices(invoices)
+activate QBService
+
+QBService -> AuthService : get_valid_token()
+AuthService --> QBService : access_token
+
+QBService -> QBService : Split into batches\n(30 operations per batch)
+
+note right of QBService
+  **Rate Limiting (LLR-049)**
+  - Max 10 requests/second
+  - 30 operations per batch request
+  - Parallel processing with throttling
+end note
+
+loop For each batch (parallel with rate limit)
+    QBService -> QBService : Build batch request\n{BatchItemRequest: [...]}
+    
+    QBService -> QBAPI : POST /v3/company/{realmId}/batch\n[BatchItemRequest array]
+    
+    QBAPI --> QBService : BatchItemResponse\n{results for each item}
+    
+    QBService -> QBService : Parse results\nTrack success/failure
+    
+    QBService --> Controller : Progress update
+    Controller --> Frontend : SSE: Batch progress\n{completed: X, total: Y}
+    Frontend -> Frontend : Update progress bar
+end loop
+
+QBService --> Controller : BatchResult\n{successful: [...],\nfailed: [...]}
+deactivate QBService
+
+== Results & Notifications ==
+Controller -> Notifier : notify_batch_complete(results)
+activate Notifier
+
+alt All Successful
+    Notifier -> Notifier : Create success notification
+else Some Failed
+    Notifier -> Notifier : Create partial success notification\nwith failure details
+else All Failed
+    Notifier -> Notifier : Create failure notification
+end alt
+
+Notifier --> Frontend : Notification event
+deactivate Notifier
+
+Controller --> Frontend : HTTP 200\n{"successful": [...],\n"failed": [...]}
+deactivate Controller
+
+Frontend -> Frontend : Display results summary\nHighlight failed items
+Frontend --> User : Show completion status\nOption to retry failed
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 8: VIEW AND MANAGE NOTIFICATIONS
+' Implements: FR-028, FR-029
+' LLR: LLR-025, LLR-026
+'================================================================================
+
+@startuml SD08_Notifications
+
+title SD-08: View and Manage Notifications\n(FR-028, FR-029)
+
+actor "User" as User
+participant "Frontend\n(Notification Module)" as Frontend
+participant "NotificationController" as Controller
+participant "NotificationService" as NotifyService
+
+autonumber
+
+== View Notification List ==
+User -> Frontend : Click notification bell icon
+Frontend -> Controller : GET /api/v1/notifications\n?page=1&limit=20
+activate Controller
+
+Controller -> NotifyService : get_notifications(page, limit)
+activate NotifyService
+
+NotifyService -> NotifyService : Query notifications\nOrder by created_at DESC
+NotifyService --> Controller : PaginatedResult\n{notifications: [...],\npagination: {...}}
+deactivate NotifyService
+
+Controller --> Frontend : HTTP 200\n{"data": [...],\n"pagination": {...}}
+deactivate Controller
+
+Frontend -> Frontend : Display notification list\nBadge with unread count
+Frontend --> User : Show notifications
+
+== View Notification Detail ==
+User -> Frontend : Click on notification
+Frontend -> Controller : GET /api/v1/notifications/{id}
+activate Controller
+
+Controller -> NotifyService : get_notification(id)
+NotifyService --> Controller : Notification object
+Controller --> Frontend : HTTP 200\n{"data": Notification}
+deactivate Controller
+
+Frontend --> User : Show notification detail\nwith related data
+
+== Mark as Read ==
+User -> Frontend : View notification\n(auto-mark or click "Mark Read")
+Frontend -> Controller : PUT /api/v1/notifications/{id}/read
+activate Controller
+
+Controller -> NotifyService : mark_as_read(id)
+activate NotifyService
+
+NotifyService -> NotifyService : Update is_read = true\nSet read_at = now()
+NotifyService --> Controller : Updated Notification
+deactivate NotifyService
+
+Controller --> Frontend : HTTP 200\n{"data": Notification}
+deactivate Controller
+
+Frontend -> Frontend : Update UI\nDecrement unread badge
+Frontend --> User : Show read status
+
+== Filter Notifications ==
+User -> Frontend : Apply filter\n(type: success/error)
+Frontend -> Controller : GET /api/v1/notifications\n?type=error&is_read=false
+activate Controller
+
+Controller -> NotifyService : get_notifications(filters)
+NotifyService --> Controller : Filtered results
+Controller --> Frontend : HTTP 200\n{"data": [...]}
+deactivate Controller
+
+Frontend --> User : Show filtered notifications
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 9: ERROR HANDLING AND LOGGING
+' Implements: FR-030, FR-031, FR-032, FR-033
+' LLR: LLR-027, LLR-028, LLR-029, LLR-050, LLR-051
+'================================================================================
+
+@startuml SD09_Error_Handling
+
+title SD-09: Error Handling and Logging Flow\n(FR-030, FR-031, FR-032, FR-033)
+
+participant "Any Request" as Request
+participant "Controller" as Controller
+participant "Service Layer" as Service
+participant "LoggerService" as Logger
+participant "Global Error\nHandler" as ErrorHandler
+database "SQLite\n(api_logs)" as Database
+participant "Frontend" as Frontend
+
+autonumber
+
+== Normal Request Flow with Logging ==
+Request -> Controller : API Request
+activate Controller
+
+Controller -> Logger : log_info("Request received", context)
+Logger -> Database : INSERT log entry
+
+Controller -> Service : Execute business logic
+activate Service
+
+alt Business Logic Error
+    Service -> Service : Error occurs
+    Service -> Logger : log_error(message, exception, context)
+    Logger -> Logger : Capture stack trace
+    Logger -> Database : INSERT error log
+    
+    Service --> Controller : Raise custom exception\n(ValidationError,\nQuickBooksAPIError, etc.)
+    deactivate Service
+    
+    Controller -> ErrorHandler : Exception propagated
+    activate ErrorHandler
+    
+    ErrorHandler -> ErrorHandler : Identify exception type
+    ErrorHandler -> ErrorHandler : Build user-friendly\nerror response
+    
+    note right of ErrorHandler
+      **NFR-015**: Do NOT expose
+      sensitive data in errors
+      - No stack traces in production
+      - No internal paths
+      - No credentials
+    end note
+    
+    ErrorHandler -> Logger : log_error(sanitized_error)
+    Logger -> Database : INSERT error log
+    
+    ErrorHandler --> Frontend : HTTP 4xx/5xx\n{"success": false,\n"errors": [{code, message}]}
+    deactivate ErrorHandler
+    
+else Success
+    Service --> Controller : Result
+    deactivate Service
+    
+    Controller -> Logger : log_info("Request completed", context)
+    Logger -> Database : INSERT log entry
+    
+    Controller --> Frontend : HTTP 2xx\n{"success": true, "data": ...}
+end alt
+
+deactivate Controller
+
+== View Error Reports ==
+actor "User" as User
+
+User -> Frontend : Navigate to Error Reports
+Frontend -> Controller : GET /api/v1/logs/errors/summary
+activate Controller
+
+Controller -> Logger : get_error_summary(filters)
+activate Logger
+
+Logger -> Database : SELECT errors\nGROUP BY error_type
+Database --> Logger : Aggregated errors
+
+Logger --> Controller : ErrorSummary\n{by_type: {...},\nrecent: [...],\nfrequency: {...}}
+deactivate Logger
+
+Controller --> Frontend : HTTP 200\n{"data": ErrorSummary}
+deactivate Controller
+
+Frontend --> User : Display error dashboard\nwith charts and details
+
+@enduml
+
+'================================================================================
+' SEQUENCE DIAGRAM 10: COMPLETE END-TO-END WORKFLOW
+' Implements: All FR, HLR
+'================================================================================
+
+@startuml SD10_End_to_End_Workflow
+
+title SD-10: Complete End-to-End Workflow\n(Document Upload → QuickBooks Submission)
+
+actor "User" as User
+participant "Frontend" as FE
+participant "Backend\nServices" as BE
+participant "QuickBooks\nAPI" as QB
+database "Storage &\nDatabase" as DB
+
+autonumber
+
+== Phase 1: Authentication ==
+User -> FE : Connect to QuickBooks
+FE -> BE : Initiate OAuth
+BE -> QB : OAuth Authorization
+QB --> User : Login & Authorize
+QB --> BE : Auth Code
+BE -> QB : Exchange for Tokens
+QB --> BE : Access & Refresh Tokens
+BE -> DB : Store encrypted tokens
+BE --> FE : Connected
+
+== Phase 2: Document Upload ==
+User -> FE : Upload spreadsheet file(s)
+FE -> BE : Upload files
+BE -> BE : Validate file type & size
+BE -> DB : Store in temp storage
+BE --> FE : Upload success
+
+== Phase 3: Data Extraction ==
+User -> FE : Extract data
+FE -> BE : Request extraction
+BE -> DB : Read file
+BE -> BE : Parse with pandas
+BE -> BE : Map columns to fields
+BE -> BE : Validate extracted data
+BE --> FE : Extracted invoices\nwith validation status
+
+== Phase 4: User Review ==
+User -> FE : Review extracted data
+User -> FE : Edit if needed
+FE -> BE : Update data
+BE -> BE : Re-validate
+BE --> FE : Updated data
+
+== Phase 5: QuickBooks Submission ==
+User -> FE : Submit to QuickBooks
+FE -> BE : Submit invoice(s)
+BE -> DB : Get valid token\n(refresh if needed)
+BE -> BE : Transform to QB format
+BE -> QB : Create Invoice(s)
+
+alt Success
+    QB --> BE : Invoice created
+    BE -> DB : Log API call
+    BE --> FE : Success notification
+    FE --> User : Show QB Invoice ID
+else Failure
+    QB --> BE : Error response
+    BE -> DB : Log error
+    BE --> FE : Failure notification
+    FE --> User : Show error details
+end alt
+
+== Phase 6: Cleanup ==
+BE -> DB : Mark documents processed
+BE -> DB : Schedule temp file cleanup
+
+@enduml

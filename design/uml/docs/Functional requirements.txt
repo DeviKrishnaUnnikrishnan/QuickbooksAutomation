@@ -1,0 +1,98 @@
+================================================================================
+3. FUNCTIONAL REQUIREMENTS
+================================================================================
+
+3.1 Document Upload Module
+--------------------------
+FR-001: The application SHALL provide an uploading area for invoice data 
+        (spreadsheet files).
+
+FR-002: The application SHALL support single file uploads in the following 
+        formats: PDF, JPG, JPEG, PNG.
+
+FR-003: The application SHALL support batch/bulk file uploads in the following 
+        formats: PDF, JPG, JPEG, PNG.
+
+FR-004: The application SHALL temporarily store uploaded files for processing.
+
+FR-005: The application SHALL provide file upload progress indicators.
+
+FR-006: The application SHALL validate file types before processing.
+
+FR-007: The application SHALL enforce file size limits for uploads.
+
+3.2 Data Extraction Module
+--------------------------
+FR-008: The application SHALL automate data extraction from spreadsheet files 
+        using pandas library.
+
+FR-009: The application SHALL handle multiple spreadsheet column mapping 
+        formats.
+
+FR-010: The application SHALL implement data validation for extracted content.
+
+FR-011: The application SHALL provide data preview functionality before 
+        submission.
+
+FR-012: The application SHALL allow users to update/edit extracted data.
+
+FR-013: The application SHALL support batch extraction from multiple documents.
+
+3.3 Authentication Module
+-------------------------
+FR-014: The application SHALL provide input fields for QuickBooks credentials 
+        (username and password).
+
+FR-015: The application SHALL integrate with QuickBooks Online using OAuth 2.0 
+        authentication.
+
+FR-016: The application SHALL implement secure token storage with encryption.
+
+FR-017: The application SHALL implement automatic token refresh before 
+        expiration.
+
+FR-018: The application SHALL provide OAuth callback handling for QuickBooks 
+        authentication flow.
+
+FR-019: The application SHALL display connection status with QuickBooks Online.
+
+3.4 QuickBooks Integration Module
+---------------------------------
+FR-020: The application SHALL integrate with QuickBooks Online API for 
+        automated data entry.
+
+FR-021: The application SHALL support creation of invoices in QuickBooks.
+
+FR-022: The application SHALL support creation of bills in QuickBooks.
+
+FR-023: The application SHALL support creation of credit notes in QuickBooks.
+
+FR-024: The application SHALL support batch submission of multiple invoices.
+
+FR-025: The application SHALL ensure data accuracy and integrity during 
+        transmission to QuickBooks.
+
+3.5 Notification Module
+-----------------------
+FR-026: The application SHALL provide success notifications after successful 
+        data submission to QuickBooks Online.
+
+FR-027: The application SHALL provide failure notifications with error details 
+        when submission fails.
+
+FR-028: The application SHALL maintain notification history for user review.
+
+FR-029: The application SHALL allow users to mark notifications as read.
+
+3.6 Logging Module
+------------------
+FR-030: The application SHALL implement error handling mechanisms to track 
+        issues during data extraction.
+
+FR-031: The application SHALL implement logging mechanisms to track issues 
+        during data submission.
+
+FR-032: The application SHALL log all API requests and responses.
+
+FR-033: The application SHALL provide error reporting capabilities.
+

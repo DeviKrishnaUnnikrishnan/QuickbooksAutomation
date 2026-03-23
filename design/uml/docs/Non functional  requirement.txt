@@ -1,0 +1,62 @@
+================================================================================
+4. NON-FUNCTIONAL REQUIREMENTS
+================================================================================
+
+4.1 Performance Requirements
+----------------------------
+NFR-001: File upload SHALL complete in less than 5 seconds for a 10MB file.
+
+NFR-002: Batch upload SHALL complete in less than 30 seconds for 50 files 
+         (max 10MB each).
+
+NFR-003: Data extraction SHALL complete in less than 3 seconds per document.
+
+NFR-004: API response time SHALL be less than 500ms on average.
+
+NFR-005: QuickBooks submission SHALL complete in less than 5 seconds per 
+         invoice (including validation).
+
+NFR-006: Batch submission SHALL complete in less than 60 seconds for 100 
+         invoices (using parallel processing).
+
+NFR-007: Page load time SHALL be less than 2 seconds (first contentful paint).
+
+NFR-008: The application SHALL optimize performance to handle large volumes of 
+         documents efficiently.
+
+4.2 Security Requirements
+-------------------------
+NFR-009: The application SHALL maintain security and confidentiality of 
+         financial data during processing and transmission.
+
+NFR-010: The application SHALL use HTTPS for all API communications.
+
+NFR-011: The application SHALL encrypt sensitive data at rest.
+
+NFR-012: The application SHALL implement secure temporary file handling.
+
+NFR-013: The application SHALL sanitize all data before processing.
+
+NFR-014: The application SHALL prevent SQL injection attacks.
+
+NFR-015: The application SHALL not expose sensitive data in error messages.
+
+NFR-016: The application SHALL implement proper session management.
+
+4.3 Reliability Requirements
+----------------------------
+NFR-017: The application SHALL support batch processing of 100+ documents.
+
+NFR-018: The application SHALL achieve 99% uptime during business hours.
+
+NFR-019: The application SHALL implement graceful error recovery.
+
+4.4 Quality Requirements
+------------------------
+NFR-020: Code coverage SHALL exceed 80%.
+
+NFR-021: Zero critical security vulnerabilities SHALL be present in production.
+
+NFR-022: Documentation completeness SHALL exceed 90%.
+
+NFR-023: Data extraction accuracy SHALL exceed 95%.

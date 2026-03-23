@@ -1,0 +1,433 @@
+================================================================================
+                    QUICKBOOKS AUTOMATION PROJECT
+                    HIGH LEVEL REQUIREMENTS DOCUMENT
+================================================================================
+
+Document Version: 1.0
+Created Date: January 14, 2026
+Project Name: QBAutomation
+
+================================================================================
+1. DOCUMENT PURPOSE
+================================================================================
+
+This document provides a high-level overview of the requirements for the 
+QuickBooks Automation project. It serves as a bridge between business 
+requirements and detailed functional/non-functional specifications, offering
+stakeholders a consolidated view of what the system must accomplish.
+
+================================================================================
+2. PROJECT OVERVIEW
+================================================================================
+
+2.1 Project Description
+-----------------------
+The QuickBooks Automation project is a web-based application designed to 
+automate data extraction from financial documents (invoices, bills, credit 
+notes, supplier credits, and expense reports) and integrate with QuickBooks 
+Online API for automated data entry.
+
+2.2 Business Problem
+--------------------
+Manual data entry into QuickBooks Online is:
+- Time-consuming and labor-intensive
+- Prone to human errors
+- Inefficient for large volumes of documents
+- Costly in terms of operational resources
+
+2.3 Proposed Solution
+---------------------
+Develop an automated system that:
+- Accepts document uploads (spreadsheets and images)
+- Extracts financial data automatically
+- Validates and transforms data for QuickBooks compatibility
+- Submits data to QuickBooks Online via API
+- Provides real-time feedback on processing status
+
+================================================================================
+3. HIGH-LEVEL SYSTEM REQUIREMENTS
+================================================================================
+
+3.1 Document Management System
+------------------------------
+HLR-001: DOCUMENT UPLOAD CAPABILITY
+        The system shall provide a web-based interface for uploading financial
+        documents in multiple formats including spreadsheets (XLSX, CSV) and 
+        images/documents (PDF, JPG, JPEG, PNG).
+
+HLR-002: BATCH PROCESSING SUPPORT
+        The system shall support both single and bulk file uploads, enabling
+        users to process multiple documents simultaneously.
+
+HLR-003: TEMPORARY FILE STORAGE
+        The system shall securely store uploaded files temporarily for 
+        processing and automatically clean up after completion.
+
+3.2 Data Extraction System
+--------------------------
+HLR-004: AUTOMATED DATA EXTRACTION
+        The system shall automatically extract financial data from uploaded
+        spreadsheet files using the pandas library for data processing.
+
+HLR-005: DATA VALIDATION
+        The system shall validate all extracted data against predefined 
+        business rules before submission to QuickBooks.
+
+HLR-006: DATA PREVIEW AND EDITING
+        The system shall provide users with the ability to preview extracted 
+        data and make corrections before final submission.
+
+3.3 QuickBooks Integration System
+---------------------------------
+HLR-007: OAUTH 2.0 AUTHENTICATION
+        The system shall implement secure OAuth 2.0 authentication flow for
+        connecting to QuickBooks Online API.
+
+HLR-008: AUTOMATED DATA ENTRY
+        The system shall automatically create invoices, bills, and credit 
+        notes in QuickBooks Online based on extracted document data.
+
+HLR-009: BATCH SUBMISSION
+        The system shall support batch submission of multiple financial 
+        records to QuickBooks Online with parallel processing capability.
+
+HLR-010: CONNECTION MANAGEMENT
+        The system shall manage QuickBooks API connections including token
+        refresh, connection status monitoring, and secure credential storage.
+
+3.4 User Notification System
+----------------------------
+HLR-011: STATUS NOTIFICATIONS
+        The system shall provide real-time notifications to users regarding
+        the success or failure of document processing and data submission.
+
+HLR-012: NOTIFICATION HISTORY
+        The system shall maintain a history of all notifications for user
+        review and audit purposes.
+
+3.5 Logging and Monitoring System
+---------------------------------
+HLR-013: COMPREHENSIVE LOGGING
+        The system shall implement detailed logging for all operations 
+        including file uploads, data extraction, API calls, and errors.
+
+HLR-014: ERROR HANDLING
+        The system shall implement robust error handling with user-friendly
+        messages and automatic recovery mechanisms where possible.
+
+================================================================================
+4. HIGH-LEVEL FUNCTIONAL REQUIREMENTS SUMMARY
+================================================================================
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Module                  │ Key Capabilities                                   │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Document Upload         │ - Single/batch file upload                         │
+│ (FR-001 to FR-007)      │ - Multi-format support (PDF, JPG, JPEG, PNG, XLSX) │
+│                         │ - File validation and progress tracking            │
+│                         │ - Temporary secure storage                         │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Data Extraction         │ - Automated spreadsheet parsing (pandas)           │
+│ (FR-008 to FR-013)      │ - Column mapping and data transformation           │
+│                         │ - Data validation and preview                      │
+│                         │ - User editing capabilities                        │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Authentication          │ - QuickBooks credential input                      │
+│ (FR-014 to FR-019)      │ - OAuth 2.0 implementation                         │
+│                         │ - Secure token management                          │
+│                         │ - Connection status display                        │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ QuickBooks Integration  │ - Invoice/Bill/Credit Note creation                │
+│ (FR-020 to FR-025)      │ - Batch submission support                         │
+│                         │ - Data integrity assurance                         │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Notifications           │ - Success/failure alerts                           │
+│ (FR-026 to FR-029)      │ - Notification history                             │
+│                         │ - Read/unread status management                    │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Logging                 │ - Error tracking and reporting                     │
+│ (FR-030 to FR-033)      │ - API request/response logging                     │
+│                         │ - Issue diagnostics                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+5. HIGH-LEVEL NON-FUNCTIONAL REQUIREMENTS SUMMARY
+================================================================================
+
+5.1 Performance Requirements (NFR-001 to NFR-008)
+-------------------------------------------------
+┌─────────────────────────────┬────────────────────────────────────────────────┐
+│ Metric                      │ Target                                         │
+├─────────────────────────────┼────────────────────────────────────────────────┤
+│ Single File Upload          │ < 5 seconds for 10MB file                      │
+│ Batch Upload (50 files)     │ < 30 seconds                                   │
+│ Data Extraction             │ < 3 seconds per document                       │
+│ API Response Time           │ < 500ms average                                │
+│ Single Invoice Submission   │ < 5 seconds                                    │
+│ Batch Submission (100)      │ < 60 seconds                                   │
+│ Page Load Time              │ < 2 seconds (first contentful paint)           │
+└─────────────────────────────┴────────────────────────────────────────────────┘
+
+5.2 Security Requirements (NFR-009 to NFR-016)
+----------------------------------------------
+- HTTPS encryption for all communications
+- Data encryption at rest for sensitive information
+- Secure temporary file handling with cleanup
+- Input sanitization and SQL injection prevention
+- Session management and credential protection
+- No sensitive data exposure in error messages
+
+5.3 Reliability Requirements (NFR-017 to NFR-019)
+-------------------------------------------------
+- Support for 100+ document batch processing
+- 99% uptime during business hours
+- Graceful error recovery mechanisms
+
+5.4 Quality Requirements (NFR-020 to NFR-023)
+---------------------------------------------
+- Code coverage: > 80%
+- Zero critical security vulnerabilities
+- Documentation completeness: > 90%
+- Data extraction accuracy: > 95%
+
+================================================================================
+6. SYSTEM ARCHITECTURE OVERVIEW
+================================================================================
+
+6.1 Technology Stack
+--------------------
+┌─────────────────┬─────────────────────────┬────────────────────────────────┐
+│ Layer           │ Technology              │ Purpose                        │
+├─────────────────┼─────────────────────────┼────────────────────────────────┤
+│ Frontend        │ HTML5, CSS3, JavaScript │ User Interface                 │
+│ Backend         │ Python                  │ Server-side Logic              │
+│ Web Framework   │ Flask                   │ Web Application Serving        │
+│ API Framework   │ FastAPI                 │ RESTful API Development        │
+│ Data Processing │ Pandas                  │ Spreadsheet Extraction         │
+│ Database        │ SQLite                  │ Configuration & Logs Storage   │
+│ Authentication  │ OAuth 2.0               │ QuickBooks API Authentication  │
+│ API Integration │ QuickBooks Online API   │ Data Entry Automation          │
+└─────────────────┴─────────────────────────┴────────────────────────────────┘
+
+6.2 High-Level System Flow
+--------------------------
+
+    ┌─────────────┐      ┌─────────────┐      ┌─────────────┐
+    │   User      │      │   System    │      │  QuickBooks │
+    │ Interface   │─────▶│  Backend    │─────▶│  Online API │
+    └─────────────┘      └─────────────┘      └─────────────┘
+          │                    │                     │
+          │  1. Upload         │                     │
+          │     Documents      │                     │
+          │───────────────────▶│                     │
+          │                    │                     │
+          │  2. Extract &      │                     │
+          │     Validate Data  │                     │
+          │◀───────────────────│                     │
+          │                    │                     │
+          │  3. Review &       │                     │
+          │     Confirm        │                     │
+          │───────────────────▶│                     │
+          │                    │                     │
+          │                    │  4. Authenticate    │
+          │                    │     (OAuth 2.0)     │
+          │                    │────────────────────▶│
+          │                    │                     │
+          │                    │  5. Submit Data     │
+          │                    │────────────────────▶│
+          │                    │                     │
+          │                    │  6. Receive         │
+          │                    │     Response        │
+          │                    │◀────────────────────│
+          │                    │                     │
+          │  7. Display        │                     │
+          │     Results        │                     │
+          │◀───────────────────│                     │
+          │                    │                     │
+
+================================================================================
+7. KEY SYSTEM MODULES
+================================================================================
+
+7.1 Frontend Modules
+--------------------
+┌────────────────────┬─────────────────────────────────────────────────────────┐
+│ Module             │ Description                                             │
+├────────────────────┼─────────────────────────────────────────────────────────┤
+│ Upload Module      │ Interface for document upload with drag-drop support    │
+│ Credential Module  │ Form for QuickBooks authentication credentials          │
+│ Status Module      │ Real-time processing and submission status display      │
+│ Dashboard Module   │ Overview of recent activity and quick actions           │
+└────────────────────┴─────────────────────────────────────────────────────────┘
+
+7.2 Backend Services
+--------------------
+┌────────────────────────┬─────────────────────────────────────────────────────┐
+│ Service                │ Responsibility                                      │
+├────────────────────────┼─────────────────────────────────────────────────────┤
+│ FileHandlerService     │ File upload, validation, and temporary storage      │
+│ DataExtractorService   │ Data extraction from spreadsheets using pandas      │
+│ QuickBooksService      │ QuickBooks API integration and data submission      │
+│ AuthService            │ OAuth 2.0 authentication flow management            │
+│ ValidatorService       │ Data validation before submission                   │
+│ NotificationService    │ User notification management                        │
+│ LoggerService          │ Application logging and error tracking              │
+└────────────────────────┴─────────────────────────────────────────────────────┘
+
+================================================================================
+8. API ENDPOINTS OVERVIEW
+================================================================================
+
+8.1 File Upload API
+-------------------
+- POST /api/v1/upload/single      - Upload single file
+- POST /api/v1/upload/batch       - Upload multiple files
+- GET  /api/v1/upload/{id}        - Get document details
+- DELETE /api/v1/upload/{id}      - Delete uploaded file
+- GET  /api/v1/upload/list        - List all uploads
+
+8.2 Data Extraction API
+-----------------------
+- POST /api/v1/extract/{id}       - Extract data from document
+- POST /api/v1/extract/batch      - Batch extraction
+- GET  /api/v1/extract/preview/{id} - Preview extracted data
+- PUT  /api/v1/extract/{id}       - Update extracted data
+
+8.3 QuickBooks Integration API
+------------------------------
+- GET  /api/v1/quickbooks/auth/url         - Get OAuth URL
+- GET  /api/v1/quickbooks/auth/callback    - OAuth callback handler
+- POST /api/v1/quickbooks/auth/refresh     - Refresh token
+- GET  /api/v1/quickbooks/connection/status - Check connection status
+- POST /api/v1/quickbooks/invoice          - Create invoice
+- POST /api/v1/quickbooks/invoice/batch    - Batch create invoices
+- POST /api/v1/quickbooks/bill             - Create bill
+- POST /api/v1/quickbooks/credit-note      - Create credit note
+
+8.4 Notification API
+--------------------
+- GET  /api/v1/notifications             - Get all notifications
+- GET  /api/v1/notifications/{id}        - Get specific notification
+- PUT  /api/v1/notifications/{id}/read   - Mark as read
+- DELETE /api/v1/notifications/{id}      - Delete notification
+
+================================================================================
+9. DATA ENTITIES OVERVIEW
+================================================================================
+
+9.1 Core Data Models
+--------------------
+┌────────────────┬────────────────────────────────────────────────────────────┐
+│ Entity         │ Key Attributes                                             │
+├────────────────┼────────────────────────────────────────────────────────────┤
+│ Document       │ id, filename, file_type, file_path, status, uploaded_at    │
+│ Invoice        │ id, invoice_number, customer_name, invoice_date, due_date, │
+│                │ line_items, total_amount, tax_amount, currency             │
+│ LineItem       │ description, quantity, unit_price, amount, account_ref     │
+│ AuthToken      │ access_token, refresh_token, token_type, expires_at,       │
+│                │ realm_id, created_at, updated_at                           │
+│ APILog         │ id, endpoint, method, request_body, response_code,         │
+│                │ response_body, created_at                                  │
+│ Notification   │ id, type, message, data, is_read, created_at               │
+└────────────────┴────────────────────────────────────────────────────────────┘
+
+================================================================================
+10. SCOPE BOUNDARIES
+================================================================================
+
+10.1 In Scope
+-------------
+✓ Document upload functionality (single and batch)
+✓ Data extraction from spreadsheet files (XLSX, CSV)
+✓ QuickBooks Online API integration
+✓ OAuth 2.0 authentication for QuickBooks
+✓ Invoice, Bill, and Credit Note creation
+✓ Success/failure notifications
+✓ Comprehensive error handling and logging
+✓ Basic responsive web interface
+✓ Single user credential management
+
+10.2 Out of Scope (Future Enhancements)
+---------------------------------------
+✗ Multi-user management system
+✗ Role-based access control
+✗ OCR for image-based invoice extraction
+✗ AI/ML-powered data recognition
+✗ Integration with other accounting software
+✗ Email notification integration
+✗ Cloud storage integration (Dropbox, Google Drive)
+✗ Advanced analytics dashboard
+✗ Batch scheduling and queue management
+
+================================================================================
+11. CONSTRAINTS AND ASSUMPTIONS
+================================================================================
+
+11.1 Constraints
+----------------
+- Single user credentials for QuickBooks Online API access
+- User management functionality deferred to future phase
+- Spreadsheet-based data extraction only (no OCR in current scope)
+- Internet connectivity required for QuickBooks API operations
+
+11.2 Assumptions
+----------------
+- Users have valid QuickBooks Online accounts
+- Users have appropriate permissions in QuickBooks for data entry
+- Uploaded spreadsheets follow a consistent format
+- QuickBooks Online API remains stable and backward compatible
+
+================================================================================
+12. SUCCESS METRICS
+================================================================================
+
+┌─────────────────────────────────┬────────────────────────────────────────────┐
+│ Metric                          │ Target                                     │
+├─────────────────────────────────┼────────────────────────────────────────────┤
+│ File Processing Success Rate    │ > 95%                                      │
+│ Data Extraction Accuracy        │ > 95%                                      │
+│ QuickBooks Submission Success   │ > 98%                                      │
+│ Average API Response Time       │ < 500ms                                    │
+│ System Uptime                   │ > 99% (business hours)                     │
+│ User Satisfaction Score         │ > 4/5                                      │
+│ Code Coverage                   │ > 80%                                      │
+│ Security Vulnerabilities        │ Zero Critical                              │
+└─────────────────────────────────┴────────────────────────────────────────────┘
+
+================================================================================
+13. RISK SUMMARY
+================================================================================
+
+┌──────────────────────────────┬────────┬─────────────┬────────────────────────┐
+│ Risk                         │ Impact │ Probability │ Mitigation             │
+├──────────────────────────────┼────────┼─────────────┼────────────────────────┤
+│ QuickBooks API changes       │ High   │ Medium      │ Version locking,       │
+│                              │        │             │ regular updates        │
+├──────────────────────────────┼────────┼─────────────┼────────────────────────┤
+│ Data extraction inaccuracy   │ High   │ Medium      │ Multiple validation    │
+│                              │        │             │ layers                 │
+├──────────────────────────────┼────────┼─────────────┼────────────────────────┤
+│ OAuth token expiration       │ Medium │ High        │ Auto-refresh mechanism │
+├──────────────────────────────┼────────┼─────────────┼────────────────────────┤
+│ File processing failures     │ Medium │ Medium      │ Robust error handling  │
+├──────────────────────────────┼────────┼─────────────┼────────────────────────┤
+│ Performance degradation      │ Medium │ Low         │ Caching, optimization  │
+├──────────────────────────────┼────────┼─────────────┼────────────────────────┤
+│ Security vulnerabilities     │ High   │ Low         │ Regular security       │
+│                              │        │             │ audits                 │
+└──────────────────────────────┴────────┴─────────────┴────────────────────────┘
+
+================================================================================
+14. DOCUMENT REFERENCES
+================================================================================
+
+Related Documents:
+- Business Requirements Document (Business requirements.txt)
+- Functional Requirements Document (Functional requirements.txt)
+- Non-Functional Requirements Document (Non functional requirement.txt)
+- Low Level Requirements Document (Low level requirements.txt)
+- Design & Development Plan (plan.md)
+
+================================================================================
+                            END OF DOCUMENT
+================================================================================

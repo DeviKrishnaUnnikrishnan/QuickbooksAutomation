@@ -1,0 +1,600 @@
+@startuml QBAutomation_Entity_Relationship_Diagram
+
+'================================================================================
+' QUICKBOOKS AUTOMATION PROJECT - ENTITY RELATIONSHIP DIAGRAM
+' Version: 2.0
+' Created: January 14, 2026
+' Based on: Business, Functional, Non-Functional, HLR, LLR Requirements
+'================================================================================
+
+title QuickBooks Automation System - Entity Relationship Diagram (ERD)\n(Persistent Database Storage Only)
+
+!define PRIMARY_KEY(x) <b><color:#b8860b><&key></color> x</b>
+!define FOREIGN_KEY(x) <color:#aaaaaa><&link-intact></color> x
+!define COLUMN(x) <color:#000000>x</color>
+!define NOT_NULL(x) <u>x</u>
+!define UNIQUE(x) <i>x</i>
+
+skinparam roundcorner 10
+skinparam linetype ortho
+
+skinparam entity {
+    BackgroundColor<<user>> LightBlue
+    BackgroundColor<<auth>> LightYellow
+    BackgroundColor<<log>> LightGray
+    BackgroundColor<<config>> Lavender
+    BackgroundColor<<notification>> LightGreen
+    BackgroundColor<<sync>> LightCoral
+    BorderColor Black
+    ArrowColor DarkSlateGray
+}
+
+skinparam note {
+    BackgroundColor Ivory
+    BorderColor DarkKhaki
+}
+
+'================================================================================
+' USER & CREDENTIALS ENTITIES
+'================================================================================
+
+package "User Management" <<Rectangle>> {
+    
+    entity "users" as USR <<user>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        UNIQUE(NOT_NULL(username)) : VARCHAR(100)
+        NOT_NULL(email) : VARCHAR(255)
+        password_hash : VARCHAR(255)
+        is_active : BOOLEAN
+        last_login_at : TIMESTAMP
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    entity "user_qb_credentials" as UQBC <<user>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        qb_username : VARCHAR(255)
+        qb_company_name : VARCHAR(255)
+        client_id : VARCHAR(255)
+        client_secret : TEXT
+        redirect_uri : VARCHAR(500)
+        environment : VARCHAR(20)
+        is_configured : BOOLEAN
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    note right of USR
+        **User Management:**
+        - Stores application users
+        - Manages login credentials
+        - Tracks user activity
+    end note
+    
+    note right of UQBC
+        **QuickBooks Credentials (FR-014):**
+        - client_secret: Fernet encrypted
+        - environment: 'sandbox' or 'production'
+        - One QB configuration per user
+    end note
+}
+
+'================================================================================
+' AUTHENTICATION & SECURITY ENTITIES
+'================================================================================
+
+package "Authentication & Security" <<Rectangle>> {
+    
+    entity "auth_tokens" as AT <<auth>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(access_token) : TEXT
+        NOT_NULL(refresh_token) : TEXT
+        token_type : VARCHAR(50)
+        NOT_NULL(expires_at) : TIMESTAMP
+        NOT_NULL(realm_id) : VARCHAR(100)
+        company_name : VARCHAR(255)
+        scope : VARCHAR(500)
+        is_active : BOOLEAN
+        last_used_at : TIMESTAMP
+        refresh_count : INTEGER
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    entity "oauth_states" as OS <<auth>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(state) : VARCHAR(100)
+        NOT_NULL(expires_at) : TIMESTAMP
+        is_used : BOOLEAN
+        used_at : TIMESTAMP
+        redirect_url : VARCHAR(500)
+        --
+        created_at : TIMESTAMP
+    }
+    
+    entity "user_sessions" as SESS <<auth>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(session_token) : VARCHAR(255)
+        NOT_NULL(expires_at) : TIMESTAMP
+        ip_address : VARCHAR(45)
+        user_agent : VARCHAR(500)
+        is_active : BOOLEAN
+        --
+        created_at : TIMESTAMP
+        last_activity_at : TIMESTAMP
+    }
+    
+    note right of AT
+        **Security Notes (NFR-011, LLR-042):**
+        - access_token: Fernet encrypted
+        - refresh_token: Fernet encrypted
+        - realm_id: QuickBooks Company ID
+        - Auto refresh when expires_at < 5 min (FR-017)
+        - Implements: FR-016, LLR-030, LLR-039
+    end note
+    
+    note right of OS
+        **OAuth State (LLR-013, LLR-014):**
+        - CSRF protection for OAuth flow
+        - State expires after 10 minutes
+        - Implements: FR-018
+    end note
+    
+    note right of SESS
+        **Session Management (NFR-016):**
+        - Implements proper session handling
+        - Tracks user login sessions
+        - Session timeout management
+    end note
+}
+
+'================================================================================
+' NOTIFICATION ENTITIES
+'================================================================================
+
+package "Notification System" <<Rectangle>> {
+    
+    entity "notifications" as NOTIF <<notification>> {
+        PRIMARY_KEY(id) : VARCHAR(36) <<UUID>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(type) : VARCHAR(20)
+        NOT_NULL(title) : VARCHAR(255)
+        NOT_NULL(message) : TEXT
+        category : VARCHAR(50)
+        reference_type : VARCHAR(50)
+        reference_id : VARCHAR(100)
+        data : TEXT
+        is_read : BOOLEAN
+        read_at : TIMESTAMP
+        --
+        created_at : TIMESTAMP
+    }
+    
+    entity "notification_preferences" as NP <<notification>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(notification_type) : VARCHAR(50)
+        is_enabled : BOOLEAN
+        show_popup : BOOLEAN
+        display_duration_ms : INTEGER
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    note right of NOTIF
+        **Notification Types (FR-026, FR-027, LLR-040):**
+        - type: 'success', 'error', 'warning', 'info'
+        - category: 'upload', 'extraction', 'submission', 'auth'
+        - reference_type: 'invoice', 'bill', 'credit_note', 'batch'
+        - Implements: FR-028, FR-029
+    end note
+}
+
+'================================================================================
+' LOGGING & AUDIT ENTITIES
+'================================================================================
+
+package "Logging & Audit Trail" <<Rectangle>> {
+    
+    entity "api_logs" as AL <<log>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(request_id) : VARCHAR(36)
+        NOT_NULL(endpoint) : VARCHAR(255)
+        NOT_NULL(method) : VARCHAR(10)
+        request_headers : TEXT
+        request_body : TEXT
+        NOT_NULL(response_code) : INTEGER
+        response_body : TEXT
+        duration_ms : INTEGER
+        ip_address : VARCHAR(45)
+        user_agent : VARCHAR(500)
+        --
+        created_at : TIMESTAMP
+    }
+    
+    entity "error_logs" as EL <<log>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(api_log_id) : INTEGER
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(error_code) : VARCHAR(50)
+        NOT_NULL(error_message) : TEXT
+        error_type : VARCHAR(100)
+        stack_trace : TEXT
+        module_name : VARCHAR(100)
+        function_name : VARCHAR(100)
+        line_number : INTEGER
+        context_data : TEXT
+        severity : VARCHAR(20)
+        is_resolved : BOOLEAN
+        resolved_at : TIMESTAMP
+        --
+        created_at : TIMESTAMP
+    }
+    
+    entity "audit_trail" as AUDIT <<log>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(action) : VARCHAR(50)
+        NOT_NULL(entity_type) : VARCHAR(50)
+        entity_id : VARCHAR(100)
+        old_values : TEXT
+        new_values : TEXT
+        ip_address : VARCHAR(45)
+        description : TEXT
+        --
+        created_at : TIMESTAMP
+    }
+    
+    note right of AL
+        **API Logging (FR-032, LLR-028, LLR-031):**
+        - request_body: Sanitized (tokens masked)
+        - response_body: Truncated if > 10KB
+        - All QuickBooks API calls logged
+        - Implements: FR-030, FR-031
+    end note
+    
+    note right of EL
+        **Error Logging (FR-033, LLR-027, LLR-029):**
+        - severity: 'debug', 'info', 'warning', 'error', 'critical'
+        - Full stack trace captured
+        - Implements: HLR-014
+    end note
+    
+    note right of AUDIT
+        **Audit Trail:**
+        - action: 'create', 'update', 'delete', 'login', 'logout'
+        - entity_type: 'user', 'config', 'auth_token', 'qb_sync'
+        - Tracks all user actions for compliance
+    end note
+}
+
+'================================================================================
+' CONFIGURATION ENTITIES
+'================================================================================
+
+package "System Configuration" <<Rectangle>> {
+    
+    entity "configurations" as CONFIG <<config>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        UNIQUE(NOT_NULL(key)) : VARCHAR(100)
+        value : TEXT
+        description : TEXT
+        data_type : VARCHAR(20)
+        category : VARCHAR(50)
+        is_encrypted : BOOLEAN
+        is_system : BOOLEAN
+        is_editable : BOOLEAN
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    entity "file_type_settings" as FTS <<config>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        NOT_NULL(extension) : VARCHAR(10)
+        NOT_NULL(mime_type) : VARCHAR(100)
+        display_name : VARCHAR(50)
+        is_allowed : BOOLEAN
+        max_size_mb : INTEGER
+        processor_type : VARCHAR(50)
+        icon_class : VARCHAR(50)
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    entity "column_mappings" as CM <<config>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        NOT_NULL(target_field) : VARCHAR(100)
+        NOT_NULL(source_patterns) : TEXT
+        NOT_NULL(data_type) : VARCHAR(50)
+        field_category : VARCHAR(50)
+        is_required : BOOLEAN
+        default_value : VARCHAR(255)
+        transformation_rule : TEXT
+        validation_rule : TEXT
+        display_order : INTEGER
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    note right of CONFIG
+        **Default Configurations (LLR-032):**
+        - max_file_size_mb: 10
+        - allowed_file_types: pdf,jpg,jpeg,png,xlsx,xls,csv
+        - temp_file_retention_hours: 24
+        - batch_size_limit: 50
+        - qb_api_rate_limit_per_sec: 10
+        - category: 'upload', 'extraction', 'quickbooks', 'security'
+    end note
+    
+    note right of CM
+        **Column Mappings (FR-009, LLR-008):**
+        - Configurable field mappings
+        - target_field: invoice_number, customer_name, etc.
+        - source_patterns: JSON array of possible column names
+        - field_category: 'invoice', 'line_item', 'bill'
+    end note
+}
+
+'================================================================================
+' QUICKBOOKS SYNC ENTITIES
+'================================================================================
+
+package "QuickBooks Synchronization" <<Rectangle>> {
+    
+    entity "qb_sync_history" as QSH <<sync>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(entity_type) : VARCHAR(50)
+        entity_reference : VARCHAR(100)
+        NOT_NULL(qb_entity_id) : VARCHAR(100)
+        NOT_NULL(sync_action) : VARCHAR(20)
+        NOT_NULL(sync_status) : VARCHAR(20)
+        qb_sync_token : VARCHAR(50)
+        request_payload : TEXT
+        response_payload : TEXT
+        error_message : TEXT
+        retry_count : INTEGER
+        --
+        synced_at : TIMESTAMP
+        created_at : TIMESTAMP
+    }
+    
+    entity "qb_entity_cache" as QEC <<sync>> {
+        PRIMARY_KEY(id) : INTEGER <<AUTO>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(entity_type) : VARCHAR(50)
+        NOT_NULL(qb_entity_id) : VARCHAR(100)
+        NOT_NULL(qb_entity_name) : VARCHAR(255)
+        qb_sync_token : VARCHAR(50)
+        entity_data : TEXT
+        last_fetched_at : TIMESTAMP
+        is_active : BOOLEAN
+        cache_expires_at : TIMESTAMP
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    entity "qb_batch_submissions" as QBS <<sync>> {
+        PRIMARY_KEY(id) : VARCHAR(36) <<UUID>>
+        --
+        FOREIGN_KEY(user_id) : INTEGER
+        NOT_NULL(batch_type) : VARCHAR(50)
+        NOT_NULL(status) : VARCHAR(20)
+        total_items : INTEGER
+        successful_items : INTEGER
+        failed_items : INTEGER
+        started_at : TIMESTAMP
+        completed_at : TIMESTAMP
+        error_summary : TEXT
+        --
+        created_at : TIMESTAMP
+        updated_at : TIMESTAMP
+    }
+    
+    note right of QSH
+        **QuickBooks Sync (FR-020 to FR-025, LLR-018 to LLR-022):**
+        - entity_type: 'Invoice', 'Bill', 'CreditMemo', 'Customer', 'Vendor'
+        - sync_action: 'CREATE', 'UPDATE', 'DELETE', 'READ'
+        - sync_status: 'PENDING', 'SUCCESS', 'FAILED', 'RETRYING'
+        - Implements: FR-025 (data integrity)
+    end note
+    
+    note right of QEC
+        **QB Entity Cache:**
+        - Caches QuickBooks entities (Customers, Vendors, Items)
+        - Reduces API calls by caching references
+        - entity_data: JSON representation
+        - Cache TTL: 24 hours default
+    end note
+    
+    note right of QBS
+        **Batch Submissions (FR-024, LLR-021):**
+        - batch_type: 'invoice', 'bill', 'credit_note', 'mixed'
+        - Tracks batch submission progress
+        - status: 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'
+    end note
+}
+
+'================================================================================
+' RELATIONSHIPS
+'================================================================================
+
+' User Relationships
+USR ||--o| UQBC : "has"
+USR ||--o{ AT : "owns"
+USR ||--o{ OS : "generates"
+USR ||--o{ SESS : "has"
+USR ||--o{ NOTIF : "receives"
+USR ||--o| NP : "configures"
+USR ||--o{ AL : "generates"
+USR ||--o{ EL : "triggers"
+USR ||--o{ AUDIT : "tracked by"
+USR ||--o{ QSH : "initiates"
+USR ||--o{ QEC : "caches for"
+USR ||--o{ QBS : "submits"
+
+' Auth Token Relationships
+AT }o--|| UQBC : "uses credentials from"
+
+' Logging Relationships
+AL ||--o| EL : "may have"
+
+' Notification Preferences
+NP }o--|| NOTIF : "configures"
+
+'================================================================================
+' INDEX DEFINITIONS
+'================================================================================
+
+note bottom of USR
+    **Indexes:**
+    - uq_users_username (username) UNIQUE
+    - uq_users_email (email) UNIQUE
+    - idx_users_is_active (is_active)
+end note
+
+note bottom of AT
+    **Indexes:**
+    - idx_auth_tokens_user_id (user_id)
+    - idx_auth_tokens_realm_id (realm_id)
+    - idx_auth_tokens_expires_at (expires_at)
+    - idx_auth_tokens_is_active (is_active)
+end note
+
+note bottom of AL
+    **Indexes:**
+    - idx_api_logs_user_id (user_id)
+    - idx_api_logs_endpoint (endpoint)
+    - idx_api_logs_created_at (created_at)
+    - idx_api_logs_response_code (response_code)
+    - idx_api_logs_request_id (request_id)
+end note
+
+note bottom of NOTIF
+    **Indexes:**
+    - idx_notifications_user_id (user_id)
+    - idx_notifications_type (type)
+    - idx_notifications_is_read (is_read)
+    - idx_notifications_created_at (created_at)
+end note
+
+note bottom of QSH
+    **Indexes:**
+    - idx_qb_sync_user_id (user_id)
+    - idx_qb_sync_entity_type (entity_type)
+    - idx_qb_sync_status (sync_status)
+    - idx_qb_sync_synced_at (synced_at)
+end note
+
+'================================================================================
+' LEGEND
+'================================================================================
+
+legend right
+    |= Symbol |= Meaning |
+    | <b><color:#b8860b><&key></color></b> | Primary Key |
+    | <color:#aaaaaa><&link-intact></color> | Foreign Key |
+    | <u>field</u> | NOT NULL |
+    | <i>field</i> | UNIQUE |
+    
+    |= Color |= Entity Type |
+    | <#LightBlue> | User Management |
+    | <#LightYellow> | Authentication & Security |
+    | <#LightGray> | Logging & Audit |
+    | <#Lavender> | Configuration |
+    | <#LightGreen> | Notification |
+    | <#LightCoral> | QuickBooks Sync |
+    
+    |= Relationship |= Cardinality |
+    | \|\|--\|\| | One to One |
+    | \|\|--o\| | One to Zero or One |
+    | \|\|--o{ | One to Many (optional) |
+    | \|\|--\|{ | One to Many (required) |
+    | }o--\|\| | Many to One |
+endlegend
+
+'================================================================================
+' ARCHITECTURE NOTE
+'================================================================================
+
+note as ARCH
+    **Data Storage Architecture:**
+    
+    **Stored in Database (SQLite):**
+    ✓ User accounts & credentials
+    ✓ OAuth tokens (encrypted)
+    ✓ API logs & error logs
+    ✓ Notifications
+    ✓ System configurations
+    ✓ QuickBooks sync history
+    
+    **NOT Stored in Database (In-Memory/Temp):**
+    ✗ Uploaded documents (temp storage)
+    ✗ Extracted invoice/bill data
+    ✗ Line items
+    ✗ Customer/Vendor details from extraction
+    
+    **Rationale:**
+    - Documents processed and discarded after QB sync
+    - Extracted data is transient (edit → submit → done)
+    - QB is the system of record for financial data
+    - Only sync history retained for audit/troubleshooting
+end note
+
+'================================================================================
+' REQUIREMENTS TRACEABILITY
+'================================================================================
+
+note as TRACE
+    **Requirements Traceability:**
+    
+    | Entity | Implements |
+    |--------|------------|
+    | users | FR-014 (credentials input) |
+    | user_qb_credentials | FR-014, HLR-007 |
+    | auth_tokens | FR-015, FR-016, FR-017, LLR-030, LLR-039 |
+    | oauth_states | FR-018, LLR-013, LLR-014 |
+    | user_sessions | NFR-016 (session management) |
+    | notifications | FR-026 to FR-029, LLR-023 to LLR-026, LLR-040 |
+    | api_logs | FR-032, LLR-028, LLR-031 |
+    | error_logs | FR-030, FR-031, FR-033, LLR-027, LLR-029 |
+    | audit_trail | NFR-009 (security), HLR-013 |
+    | configurations | LLR-032 |
+    | file_type_settings | FR-006, FR-007, LLR-001, LLR-002 |
+    | column_mappings | FR-009, LLR-008 |
+    | qb_sync_history | FR-020 to FR-025, LLR-018 to LLR-022 |
+    | qb_entity_cache | HLR-010 (connection management) |
+    | qb_batch_submissions | FR-024, LLR-021, NFR-017 |
+end note
+
+footer QBAutomation ERD v2.0 | Created: January 14, 2026 | Database: SQLite | Persistent Storage Only
+
+@enduml

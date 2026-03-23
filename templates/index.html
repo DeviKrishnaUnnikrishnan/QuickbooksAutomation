@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ config.app_name or 'QBAutomation' }} - QuickBooks Automation</title>
+    <link rel="stylesheet" href="/static/css/styles.css?v=5.7">
+    <link rel="icon" type="image/x-icon" href="/static/assets/favicon/favicon.ico">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-brand">
+                <h1><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg> {{ config.app_name or 'QBAutomation' }}</h1>
+            </div>
+            <div class="header-actions">
+                <div id="user-info" class="user-info hidden">
+                    <span class="user-icon"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></span>
+                    <span id="user-name" class="user-name">User</span>
+                    <button id="logout-btn" class="btn btn-sm btn-secondary" onclick="logoutUser()">
+                        <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg> Logout
+                    </button>
+                </div>
+                <div id="connection-status" class="connection-status disconnected">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Checking...</span>
+                </div>
+                <!-- Notification Bell Icon -->
+                <div class="notification-bell-wrapper">
+                    <button id="notification-bell" class="notification-bell" onclick="toggleNotificationDropdown()" title="Notifications">
+                        <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                        </svg>
+                        <span id="notification-badge" class="notification-badge hidden">0</span>
+                    </button>
+                    <div id="notification-dropdown" class="notification-dropdown hidden">
+                        <div class="notification-dropdown-header">
+                            <h4>Notifications</h4>
+                            <button class="clear-notifications-btn" onclick="clearNotificationHistory()" title="Clear All">Clear All</button>
+                        </div>
+                        <div id="notification-dropdown-list" class="notification-dropdown-list">
+                            <p class="empty-state">No notifications yet</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Notifications -->
+        <div id="notifications-container" class="notifications-container">
+            {% if error %}
+            <div class="notification error">
+                <span class="notification-icon"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></span>
+                <span class="notification-message">{{ error }}</span>
+                <button class="notification-close" onclick="this.parentElement.remove()">×</button>
+            </div>
+            {% endif %}
+            {% if success %}
+            <div class="notification success">
+                <span class="notification-icon"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg></span>
+                <span class="notification-message">{{ success }}</span>
+                <button class="notification-close" onclick="this.parentElement.remove()">×</button>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Left Column: Connection & Upload -->
+            <div class="left-column">
+                <!-- QuickBooks Connection Panel -->
+                <section class="panel credentials-panel compact-panel">
+                    <h2><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg> QuickBooks Connection</h2>
+                    <p class="panel-description compact">Connect to submit extracted data to QuickBooks.</p>
+                    <div id="qb-config-section" class="config-section">
+                        <div class="button-group">
+                            <button id="connect-btn" class="btn btn-primary" onclick="connectToQuickBooks()">
+                                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Connect to QuickBooks
+                            </button>
+                            <button id="disconnect-btn" class="btn btn-danger hidden" onclick="disconnectQuickBooks()">
+                                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Disconnect
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Upload Section -->
+                <section class="panel upload-panel compact-panel">
+                <h2><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg> Document Upload</h2>
+                
+                <!-- Transaction Type Selection -->
+                <div class="transaction-type-section compact">
+                    <label class="section-label" for="transaction-type">Transaction Type:</label>
+                    <select id="transaction-type" name="transaction-type" class="transaction-type-dropdown">
+                        <option value="sales">Sales (Invoice)</option>
+                        <option value="purchase">Purchase (Bill)</option>
+                        <option value="journal">Journal Entry</option>
+                        <option value="sales_receipt">Sales Receipt</option>
+                        <option value="bill_payment">Bill Payment</option>
+                    </select>
+                </div>
+                
+                <div class="upload-area compact" id="upload-area">
+                    <div class="upload-content">
+                        <div class="upload-icon compact"><svg class="icon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg></div>
+                        <p class="upload-text compact">Drag & drop files or click to browse</p>
+                        <p class="upload-hint compact">
+                            {{ config.allowed_extensions | join(', ') | upper if config.allowed_extensions else 'PDF, JPG, PNG, XLSX, CSV' }} | Max {{ config.max_file_size_mb or 10 }}MB
+                        </p>
+                        <input type="file" id="file-input" multiple accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.csv" hidden />
+                    </div>
+                </div>
+                <div id="file-list" class="file-list"></div>
+                <div class="upload-actions">
+                    <button id="upload-btn" class="btn btn-primary" disabled onclick="uploadFiles()">
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg> Upload Files
+                    </button>
+                    <button id="clear-btn" class="btn btn-secondary" disabled onclick="clearFiles()">
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Clear All
+                    </button>
+                </div>
+            </section>
+
+                <!-- QuickBooks Management Actions -->
+                <section class="panel qb-management-panel compact-panel" id="qb-management-section">
+                    <h2><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 6v6m5.2-13.7l-4.2 4.2m0 6l4.2 4.2M1 12h6m6 0h6m-13.7-5.2l4.2 4.2m0-6l4.2-4.2"/></svg> QuickBooks Management</h2>
+                    <div class="button-group">
+                        <button class="btn btn-secondary" onclick="openCreateCustomerModal()" title="Create a new customer in QuickBooks">
+                            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg> Create Customer
+                        </button>
+                        <button class="btn btn-secondary" onclick="openCreateVendorModal()" title="Create a new vendor in QuickBooks">
+                            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg> Create Vendor
+                        </button>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Right Column: Extracted Data Preview (Main Focus Area) -->
+            <div class="right-column">
+                <!-- Extraction Preview Section -->
+                <section class="panel preview-panel" id="preview-section">
+                <h2><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Extracted Data Preview</h2>
+                <div id="extraction-tabs" class="tabs">
+                    <!-- Tabs will be generated dynamically -->
+                </div>
+                <div id="extraction-content" class="extraction-content">
+                    <!-- Content will be generated dynamically -->
+                </div>
+                
+                <!-- Company Selection Section -->
+                <div class="company-selection-section hidden" id="company-selection">
+                    <h3><svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg> QuickBooks Company Information</h3>
+                    <div class="company-info" id="company-info">
+                        <p class="loading-text">Loading company information...</p>
+                    </div>
+                </div>
+                
+                <!-- Submission Results (Collapsible) - inside preview panel for fullscreen support -->
+                <div class="results-panel-wrapper collapsed hidden" id="results-section">
+                    <div class="results-header">
+                        <h2><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg> Submission Results</h2>
+                        <button class="toggle-results-btn" onclick="toggleResultsPanel()" title="Toggle Results">
+                            <span class="toggle-icon">▼</span>
+                        </button>
+                    </div>
+                    <div id="results-content" class="results-content">
+                        <!-- Results will be generated dynamically -->
+                    </div>
+                </div>
+
+                <div class="preview-actions">
+                    <button id="fullscreen-btn" class="btn btn-secondary" onclick="toggleFullscreen()" title="Toggle Fullscreen">
+                        <svg id="fullscreen-icon-expand" class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                        <svg id="fullscreen-icon-collapse" class="icon hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14h6v6m10-10h-6V4M4 10h6V4m10 10h-6v6"/></svg>
+                        <span id="fullscreen-text">Fullscreen</span>
+                    </button>
+                    <button id="edit-data-btn" class="btn btn-secondary" onclick="enableEditing()">
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Edit Data
+                    </button>
+                    <button id="save-data-btn" class="btn btn-primary hidden" onclick="saveEditedData()">
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Save Changes
+                    </button>
+                    <button id="submit-btn" class="btn btn-success" onclick="submitToQuickBooks()">
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg> Submit to QuickBooks
+                    </button>
+                </div>
+            </section>
+            </div>
+        </main>
+        
+        <!-- Hidden notifications list for history (used by dropdown) -->
+        <div id="notifications-list" class="hidden"></div>
+
+        <!-- Fullscreen Overlay -->
+        <div id="fullscreen-overlay" class="fullscreen-overlay hidden"></div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>&copy; 2026 HAMT infotech | QBAutomation</p>
+        </footer>
+
+        <!-- Loading Overlay -->
+        <div id="loading-overlay" class="loading-overlay hidden">
+            <div class="loading-spinner"></div>
+            <p id="loading-text">Processing...</p>
+        </div>
+
+        <!-- Pending Payment Mapping Widget -->
+        <button id="pending-payment-widget" class="pending-payment-widget hidden" onclick="openPendingPaymentMapping()" type="button">
+            <span class="pending-payment-widget-title">Pending Payment Matches</span>
+            <span id="pending-payment-widget-count" class="pending-payment-widget-count">0</span>
+        </button>
+
+        <!-- Pending Bill Payment Mapping Widget -->
+        <button id="pending-bill-payment-widget" class="pending-payment-widget pending-bill-payment-widget hidden" onclick="openPendingBillPaymentMapping()" type="button">
+            <span class="pending-payment-widget-title">Pending Bill Payment Matches</span>
+            <span id="pending-bill-payment-widget-count" class="pending-payment-widget-count">0</span>
+        </button>
+
+        <!-- Create Customer/Vendor Modal -->
+        <div id="create-entity-modal" class="modal-overlay hidden">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 id="modal-title"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Create New Customer</h3>
+                    <button class="modal-close" onclick="closeCreateEntityModal()">×</button>
+                </div>
+                <div class="modal-body">
+                    <!-- Missing Entities List -->
+                    <div id="missing-entities-container" class="missing-entities-list">
+                        <h4><svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg> The following entities were not found in QuickBooks:</h4>
+                        <ul id="missing-entities-list"></ul>
+                    </div>
+
+                    <!-- Entity Selector Buttons -->
+                    <div id="entity-selector" class="entity-selector">
+                        <!-- Buttons will be dynamically generated -->
+                    </div>
+
+                    <!-- Create Form -->
+                    <form id="create-entity-form">
+                        <input type="hidden" id="entity-type" value="customer" />
+                        <input type="hidden" id="entity-original-name" value="" />
+
+                        <!-- Basic Information -->
+                        <div class="modal-section">
+                            <div class="modal-section-title">Basic Information</div>
+                            <div class="form-row single">
+                                <div class="form-group-compact">
+                                    <label for="entity-display-name">Display Name *</label>
+                                    <input type="text" id="entity-display-name" class="required" required />
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group-compact">
+                                    <label for="entity-first-name">First Name</label>
+                                    <input type="text" id="entity-first-name" />
+                                </div>
+                                <div class="form-group-compact">
+                                    <label for="entity-last-name">Last Name</label>
+                                    <input type="text" id="entity-last-name" />
+                                </div>
+                            </div>
+                            <div class="form-row single">
+                                <div class="form-group-compact">
+                                    <label for="entity-company-name">Company Name</label>
+                                    <input type="text" id="entity-company-name" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Contact Information -->
+                        <div class="modal-section">
+                            <div class="modal-section-title">Contact Information</div>
+                            <div class="form-row">
+                                <div class="form-group-compact">
+                                    <label for="entity-email">Email</label>
+                                    <input type="email" id="entity-email" />
+                                </div>
+                                <div class="form-group-compact">
+                                    <label for="entity-phone">Phone</label>
+                                    <input type="tel" id="entity-phone" />
+                                </div>
+                            </div>
+                            <div class="form-row" id="customer-only-fields">
+                                <div class="form-group-compact">
+                                    <label for="entity-mobile">Mobile</label>
+                                    <input type="tel" id="entity-mobile" />
+                                </div>
+                                <div class="form-group-compact">
+                                    <label for="entity-website">Website</label>
+                                    <input type="url" id="entity-website" placeholder="https://" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tax Information (Customer only) -->
+                        <div class="modal-section" id="customer-tax-fields" style="display: none;">
+                            <div class="modal-section-title">Tax Information</div>
+                            <div class="form-row single">
+                                <div class="form-group-compact">
+                                    <label for="entity-trn">TRN Number</label>
+                                    <input type="text" id="entity-trn" placeholder="Tax Registration Number" />
+                                    <small style="color: #666; font-size: 0.85em; margin-top: 4px; display: block;">
+                                        Tax Registration Number (e.g., UAE TRN)
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Currency (Vendor only) -->
+                        <div class="modal-section" id="vendor-only-fields" style="display: none;">
+                            <div class="modal-section-title">Currency</div>
+                            <div class="form-row single">
+                                <div class="form-group-compact">
+                                    <label for="entity-currency">Currency</label>
+                                    <select id="entity-currency">
+                                        <option value="USD">USD - US Dollar</option>
+                                        <option value="AED">AED - UAE Dirham</option>
+                                        <option value="EUR">EUR - Euro</option>
+                                        <option value="GBP">GBP - British Pound</option>
+                                        <option value="INR">INR - Indian Rupee</option>
+                                        <option value="CAD">CAD - Canadian Dollar</option>
+                                        <option value="AUD">AUD - Australian Dollar</option>
+                                        <option value="JPY">JPY - Japanese Yen</option>
+                                        <option value="CNY">CNY - Chinese Yuan</option>
+                                        <option value="CHF">CHF - Swiss Franc</option>
+                                        <option value="SGD">SGD - Singapore Dollar</option>
+                                        <option value="HKD">HKD - Hong Kong Dollar</option>
+                                        <option value="NZD">NZD - New Zealand Dollar</option>
+                                        <option value="MXN">MXN - Mexican Peso</option>
+                                        <option value="BRL">BRL - Brazilian Real</option>
+                                        <option value="ZAR">ZAR - South African Rand</option>
+                                        <option value="SAR">SAR - Saudi Riyal</option>
+                                        <option value="QAR">QAR - Qatari Rial</option>
+                                        <option value="KWD">KWD - Kuwaiti Dinar</option>
+                                        <option value="BHD">BHD - Bahraini Dinar</option>
+                                    </select>
+                                    <small style="color: #666; font-size: 0.85em; margin-top: 4px; display: block;">
+                                        Note: Multi-currency must be enabled in QuickBooks Company Settings.
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Billing Address -->
+                        <div class="modal-section">
+                            <div class="modal-section-title">Billing Address</div>
+                            <div class="form-row single">
+                                <div class="form-group-compact">
+                                    <label for="entity-address-line1">Address Line 1</label>
+                                    <input type="text" id="entity-address-line1" />
+                                </div>
+                            </div>
+                            <div class="form-row single">
+                                <div class="form-group-compact">
+                                    <label for="entity-address-line2">Address Line 2</label>
+                                    <input type="text" id="entity-address-line2" />
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group-compact">
+                                    <label for="entity-city">City</label>
+                                    <input type="text" id="entity-city" />
+                                </div>
+                                <div class="form-group-compact">
+                                    <label for="entity-state">State/Province</label>
+                                    <input type="text" id="entity-state" />
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group-compact">
+                                    <label for="entity-postal-code">Postal Code</label>
+                                    <input type="text" id="entity-postal-code" />
+                                </div>
+                                <div class="form-group-compact">
+                                    <label for="entity-country">Country</label>
+                                    <input type="text" id="entity-country" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Notes (Customer only) -->
+                        <div class="modal-section" id="notes-section">
+                            <div class="modal-section-title">Notes</div>
+                            <div class="form-row single">
+                                <div class="form-group-compact">
+                                    <textarea id="entity-notes" rows="3" placeholder="Additional notes..."></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeCreateEntityModal()">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="save-entity-btn" onclick="saveEntity()">
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Save & Continue
+                    </button>
+                    <button type="button" class="btn btn-success" id="save-and-resubmit-btn" onclick="saveEntityAndResubmit()">
+                        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg> Save & Resubmit
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/app.js?v=5.0"></script>
+
+    <!-- Payment-to-Invoice Mapping Modal (Receive Payment Workflow) -->
+    <div id="receipt-invoice-modal" class="modal-overlay hidden">
+        <div class="modal receipt-invoice-modal-content">
+            <div class="modal-header">
+                <h3 id="receipt-modal-title">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                        <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+                    </svg>
+                    Map Payments to Invoices
+                </h3>
+                <button class="modal-close" onclick="closeReceiptInvoiceModal()">&times;</button>
+            </div>
+            <div class="modal-body receipt-invoice-modal-body">
+                <div class="receipt-invoice-container">
+                    <!-- LEFT SIDE: Created Payments -->
+                    <div class="receipt-panel">
+                        <h4 class="panel-sub-title">
+                            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="2" y="3" width="20" height="18" rx="2"/>
+                                <path d="M8 7h8M8 11h8M8 15h4"/>
+                            </svg>
+                            Created Payments
+                            <span id="receipt-count-badge" class="count-badge">0</span>
+                        </h4>
+                        <div id="receipt-list" class="receipt-list">
+                            <p class="empty-state-text">No payments pending.</p>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT SIDE: Open Invoices for Selected Payment's Customer -->
+                    <div class="invoice-panel">
+                        <h4 class="panel-sub-title">
+                            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                                <line x1="16" y1="13" x2="8" y2="13"/>
+                                <line x1="16" y1="17" x2="8" y2="17"/>
+                            </svg>
+                            Open Invoices
+                            <span id="invoice-count-badge" class="count-badge">0</span>
+                        </h4>
+                        <div id="invoice-selection-info" class="invoice-selection-info hidden">
+                            <span>Customer: <strong id="selected-receipt-customer">—</strong></span>
+                            <span>Payment Amount: <strong id="selected-receipt-amount">—</strong></span>
+                        </div>
+                        <div id="invoice-list" class="invoice-list">
+                            <p class="empty-state-text">Select a payment on the left to view open invoices.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer receipt-invoice-modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeReceiptInvoiceModal()">Close</button>
+                <button type="button" class="btn btn-warning" id="send-to-suspense-btn" onclick="sendPaymentsToSuspense()" disabled>
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    Send to Suspense
+                </button>
+                <button type="button" class="btn btn-success" id="create-deposit-btn" onclick="applyPaymentsToInvoices()" disabled>
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                    Apply to Invoices
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bill Payment-to-Bill Mapping Modal (Bill Payment Workflow) -->
+    <div id="bp-bill-modal" class="modal-overlay hidden">
+        <div class="modal receipt-invoice-modal-content">
+            <div class="modal-header">
+                <h3 id="bp-modal-title">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                        <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+                    </svg>
+                    Map Bill Payments to Bills
+                </h3>
+                <button class="modal-close" onclick="closeBillPaymentBillModal()">&times;</button>
+            </div>
+            <div class="modal-body receipt-invoice-modal-body">
+                <div class="receipt-invoice-container">
+                    <!-- LEFT SIDE: Extracted Bill Payments -->
+                    <div class="receipt-panel">
+                        <h4 class="panel-sub-title">
+                            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="2" y="3" width="20" height="18" rx="2"/>
+                                <path d="M8 7h8M8 11h8M8 15h4"/>
+                            </svg>
+                            Extracted Bill Payments
+                            <span id="bp-count-badge" class="count-badge">0</span>
+                        </h4>
+                        <div id="bp-list" class="receipt-list">
+                            <p class="empty-state-text">No bill payments pending.</p>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT SIDE: Open Bills for Selected Bill Payment's Vendor -->
+                    <div class="invoice-panel">
+                        <h4 class="panel-sub-title">
+                            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                                <line x1="16" y1="13" x2="8" y2="13"/>
+                                <line x1="16" y1="17" x2="8" y2="17"/>
+                            </svg>
+                            Open Bills
+                            <span id="bp-bill-count-badge" class="count-badge">0</span>
+                        </h4>
+                        <div id="bp-bill-selection-info" class="invoice-selection-info hidden">
+                            <span>Vendor: <strong id="bp-selected-vendor">—</strong></span>
+                            <span>Payment Amount: <strong id="bp-selected-amount">—</strong></span>
+                        </div>
+                        <div id="bp-bill-list" class="invoice-list">
+                            <p class="empty-state-text">Select a bill payment on the left to view open bills.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer receipt-invoice-modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeBillPaymentBillModal()">Close</button>
+                <button type="button" class="btn btn-warning" id="bp-send-to-suspense-btn" onclick="sendBillPaymentsToSuspense()" disabled>
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    Send to Suspense
+                </button>
+                <button type="button" class="btn btn-success" id="bp-apply-btn" onclick="applyBillPaymentsToBills()" disabled>
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                    Send to QuickBooks
+                </button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
