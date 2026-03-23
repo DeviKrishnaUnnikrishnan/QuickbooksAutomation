@@ -273,4 +273,3 @@ For support, email support@qbautomation.local or open an issue on GitHub.
 
 ---
 
-**Built with ❤️ for QuickBooks Automation**
